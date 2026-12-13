@@ -162,9 +162,8 @@ def build_base():
     cavity = rounded_box(INNER_W, INNER_L, INNER_H + 1.0, max(1.0, CORNER_R - WALL), WALL, WALL, FLOOR)
     base = outer.cut(cavity)
 
-    # Internal divider wall (with wire pass-through)
+    # Internal divider wall between ESP32 bay (left) and Battery/TP4056 bay (right)
     div = box(DIVIDER_W, INNER_L + 0.2, INNER_H - LIP_H - 0.3, DIV_X0, WALL - 0.1, FLOOR - 0.1)
-    div = div.cut(box(DIVIDER_W + 1.0, 10.0, 7.0, DIV_X0 - 0.5, WALL + 14.0, FLOOR + 2.0))
     base = base.fuse(div)
 
     # Battery retention wall (with lead wire notch)
@@ -200,6 +199,9 @@ def build_base():
     # Pilot holes
     for bx, by in BOSS_COORDS:
         base = base.cut(cyl(BOSS_PILOT, INNER_H + 1.0, bx, by, FLOOR + 2.5))
+
+    # Unobstructed wire pass-through cutting BOTH divider wall AND ESP32 right ledge
+    base = base.cut(box(DIVIDER_W + 3.6, 12.0, 8.0, DIV_X0 - 2.6, WALL + 12.0, FLOOR + 0.2))
 
     # Wi-Fi antenna rear wall relief
     base = base.cut(box(20.0, WALL - 0.9, 7.5, ESP_X0 + 4.0, OUTER_L - WALL - 0.1, FLOOR + 6.0))

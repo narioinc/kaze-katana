@@ -199,13 +199,8 @@ module enclosure_base() {
             }
 
             // Internal divider wall between ESP32 bay (left) and Battery/TP4056 bay (right)
-            difference() {
-                translate([DIV_X0, WALL - 0.1, FLOOR - 0.1])
-                    cube([DIVIDER_W, INNER_L + 0.2, INNER_H - LIP_H - 0.3]);
-                // Wire pass-through channel between TP4056/switch and ESP32 5V/GND
-                translate([DIV_X0 - 0.5, WALL + 14.0, FLOOR + 2.0])
-                    cube([DIVIDER_W + 1.0, 10.0, 7.0]);
-            }
+            translate([DIV_X0, WALL - 0.1, FLOOR - 0.1])
+                cube([DIVIDER_W, INNER_L + 0.2, INNER_H - LIP_H - 0.3]);
 
             // Battery retention wall separating front TP4056 zone (Y < 24) and rear 103048 battery
             difference() {
@@ -267,7 +262,11 @@ module enclosure_base() {
             translate([0, 0, FLOOR + 2.5])
                 cylinder(d = BOSS_PILOT, h = INNER_H + 1.0);
 
-        // 5. Subtle Wi-Fi antenna relief (thins rear wall behind WROOM antenna to 1.0 mm)
+        // 5. Unobstructed wire pass-through cutting BOTH divider wall AND ESP32 right ledge
+        translate([DIV_X0 - 2.6, WALL + 12.0, FLOOR + 0.2])
+            cube([DIVIDER_W + 3.6, 12.0, 8.0]);
+
+        // 6. Subtle Wi-Fi antenna relief (thins rear wall behind WROOM antenna to 1.0 mm)
         translate([ESP_X0 + 4.0, OUTER_L - WALL - 0.1, FLOOR + 6.0])
             cube([20.0, WALL - 0.9, 7.5]);
     }
