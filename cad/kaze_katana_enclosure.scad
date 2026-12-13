@@ -37,15 +37,15 @@ DIVIDER_W   = 1.6;    // Internal wall between ESP32 and Battery/Charger bay
 RIGHT_BAY_W = 34.0;   // 31.2 battery pocket + margin, and 17.8 TP4056 + 4.8 SPDT
 BAT_W       = 31.2;   // 30.0 + 1.2 clearance
 BAT_L       = 50.0;   // 48.0 + 2.0 lead/wire clearance
-BAT_DIV_Y   = 24.0;   // Divider Y between front TP4056/SPDT zone and rear battery
+BAT_DIV_Y   = 27.0;   // Divider Y between front SPDT/TP4056 zone and rear battery
 
 // Inner & Outer Envelope
 INNER_W     = ESP_BAY_W + DIVIDER_W + RIGHT_BAY_W; // 64.4 mm
-INNER_L     = 79.0;                                // 24.0 front + 1.6 div + 48.0 bat + 5.4 rear boss clearance
+INNER_L     = 82.0;                                // 27.0 front + 1.6 div + 48.0 bat + 5.4 rear boss clearance
 INNER_H     = 14.0;                                // Clears 13.33 mm ESP32 + 0.67 mm margin
 
 OUTER_W     = INNER_W + 2 * WALL;                  // 68.4 mm
-OUTER_L     = INNER_L + 2 * WALL;                  // 83.0 mm
+OUTER_L     = INNER_L + 2 * WALL;                  // 86.0 mm
 BASE_H      = FLOOR + INNER_H;                     // 15.6 mm
 TOTAL_H     = BASE_H + LID_T;                      // 17.2 mm
 
@@ -96,14 +96,16 @@ TP_L        = 29.5;   // Note: TP4056 is 28.3 mm long; fits cleanly with Y=2..31
 // Then TP4056 USB-C port faces the RIGHT wall (X=OUTER_W) at Y = WALL + 9.0,
 // and SPDT Slide Switch mounts on the FRONT wall (Y=0) at X = RIGHT_X0 + 15.0!
 
-TP_Y0       = WALL + 1.0;
+TP_Y0       = WALL + 8.8;      // Clears 8.1 mm SPDT body+pins behind front wall
 TP_Y_CENTER = TP_Y0 + 8.7;     // Center of 17.4 mm TP4056 width
 TP_STANDOFF = 2.0;
 TP_USB_Z    = FLOOR + TP_STANDOFF + 0.94 + 1.4; // ~5.94 mm from bottom
 
 // SPDT Micro Slide Switch on FRONT wall (Y=0), right side (X = RIGHT_X0 + 16.5)
-// Switch body: 19.5 mm wide (X) x 4.3 mm deep (Y) x 13.6 mm tall (Z)
+// Switch flange: 19.5 mm wide (X) x 4.3 mm tall (Z), ear holes at ±7.50 mm (15.0 mm C-C)
 SW_X_CENTER = RIGHT_X0 + 16.5;
+SW_HOLE_DX  = 7.50;
+SW_HOLE_D   = 2.4;             // M2 clearance hole
 SW_SLOT_W   = 9.0;
 SW_SLOT_H   = 4.8;
 SW_Z_CENTER = FLOOR + 7.2;
@@ -226,10 +228,10 @@ module enclosure_base() {
             translate([ESP_X0 + 6.0, WALL + ESP_BAY_L, FLOOR - 0.1])
                 cube([16.0, 2.0, ESP_LEDGE_Z + 2.6]);
 
-            // TP4056 support rails (2.0 mm tall, holds 28.3 x 17.4 mm PCB flat at Y = TP_Y0 + 4.5 .. + 21.9)
-            translate([RIGHT_X0 + 3.0, TP_Y0 + 5.0, FLOOR - 0.1])
+            // TP4056 support rails (2.0 mm tall, holds 28.3 x 17.4 mm PCB flat at Y = TP_Y0 .. TP_Y0 + 17.4)
+            translate([RIGHT_X0 + 3.0, TP_Y0 + 0.5, FLOOR - 0.1])
                 cube([26.0, 2.0, TP_STANDOFF + 0.1]);
-            translate([RIGHT_X0 + 3.0, TP_Y0 + 19.4, FLOOR - 0.1])
+            translate([RIGHT_X0 + 3.0, TP_Y0 + 14.9, FLOOR - 0.1])
                 cube([26.0, 2.0, TP_STANDOFF + 0.1]);
 
             // SPDT Micro Slide Switch mounting cradle behind front wall (Y = WALL .. WALL + 5.2)
@@ -250,12 +252,21 @@ module enclosure_base() {
         // 1. ESP32-S3 Wide Dual USB-C Window with 45° outer flare (Front wall, Y = 0)
         pill_cutout_y(ESP_DUAL_CX, ESP_USB_Z, ESP_DUAL_W, USBC_H, WALL + 1.0);
 
-        // 2. SPDT Power Slide Switch actuator slot (Front wall, right side)
+        // 2. SPDT Power Slide Switch actuator slot + 2x M2 ear screw holes (Front wall, right side)
         translate([SW_X_CENTER - SW_SLOT_W/2, -0.5, SW_Z_CENTER - SW_SLOT_H/2])
             cube([SW_SLOT_W, WALL + 1.5, SW_SLOT_H]);
+        for (dx = [-SW_HOLE_DX, SW_HOLE_DX]) {
+            translate([SW_X_CENTER + dx, -0.5, SW_Z_CENTER])
+                rotate([-90, 0, 0])
+                    cylinder(d = SW_HOLE_D, h = WALL + 1.5);
+            // Outer M2 countersink on front face
+            translate([SW_X_CENTER + dx, -0.05, SW_Z_CENTER])
+                rotate([-90, 0, 0])
+                    cylinder(d1 = 4.2, d2 = SW_HOLE_D, h = 1.0);
+        }
 
         // 3. TP4056 USB-C Charging Port (Right wall, X = OUTER_W)
-        pill_cutout_x(TP_Y_CENTER + 4.5, TP_USB_Z, USBC_W, USBC_H, WALL + 1.5);
+        pill_cutout_x(TP_Y_CENTER, TP_USB_Z, USBC_W, USBC_H, WALL + 1.5);
 
         // 4. Corner M2.5 self-tapping pilot holes
         corner_positions()
@@ -340,7 +351,7 @@ module enclosure_lid() {
         }
 
         // TP4056 Charge/Full LED sight hole
-        translate([OUTER_W - WALL - 8.0, TP_Y_CENTER + 4.5, -1])
+        translate([OUTER_W - WALL - 8.0, TP_Y_CENTER, -1])
             cylinder(d = 2.8, h = LID_T + 2);
 
         // Exact ESP32-S3 4-leg SMD RGB LED cutout (Ø 3.4 mm + 45° top chamfer for wide viewing angle)
@@ -396,7 +407,7 @@ module ghost_components() {
 
     // TP4056 Charger board
     color([0.1, 0.38, 0.55, 0.85])
-        translate([RIGHT_X0 + 3.0, TP_Y0 + 4.5, FLOOR + TP_STANDOFF])
+        translate([RIGHT_X0 + 3.0, TP_Y0, FLOOR + TP_STANDOFF])
             cube([28.3, 17.4, 3.6]);
 }
 

@@ -1,5 +1,6 @@
 import os
 import FreeCAD as App
+import Mesh
 import Part
 
 # ============================================================================
@@ -19,14 +20,14 @@ ESP_BAY_L   = 65.0
 ESP_LEDGE_Z = 9.0
 DIVIDER_W   = 1.6
 RIGHT_BAY_W = 34.0
-BAT_DIV_Y   = 24.0
+BAT_DIV_Y   = 27.0
 
 INNER_W     = ESP_BAY_W + DIVIDER_W + RIGHT_BAY_W  # 64.4
-INNER_L     = 79.0
+INNER_L     = 82.0
 INNER_H     = 14.0
 
 OUTER_W     = INNER_W + 2 * WALL                   # 68.4
-OUTER_L     = INNER_L + 2 * WALL                   # 83.0
+OUTER_L     = INNER_L + 2 * WALL                   # 86.0
 BASE_H      = FLOOR + INNER_H                      # 15.6
 
 BOSS_OFFSET = 4.6
@@ -60,12 +61,14 @@ RGB_LED_X     = ESP_PCB_X0 + 20.58
 RGB_LED_Y     = ESP_PCB_Y0 + 13.26
 BTN_PLUNGER_H = 1.8
 
-TP_Y0       = WALL + 1.0
+TP_Y0       = WALL + 8.8
 TP_Y_CENTER = TP_Y0 + 8.7
 TP_STANDOFF = 2.0
 TP_USB_Z    = FLOOR + TP_STANDOFF + 0.94 + 1.4
 
 SW_X_CENTER = RIGHT_X0 + 16.5
+SW_HOLE_DX  = 7.50
+SW_HOLE_D   = 2.4
 SW_SLOT_W   = 9.0
 SW_SLOT_H   = 4.8
 SW_Z_CENTER = FLOOR + 7.2
@@ -179,8 +182,8 @@ def build_base():
         box(3.3, 4.1, ESP_LEDGE_Z + 0.1, DIV_X0 - 3.2, WALL - 0.1, FLOOR - 0.1),
         box(16.0, 2.0, ESP_LEDGE_Z + 2.6, ESP_X0 + 6.0, WALL + ESP_BAY_L, FLOOR - 0.1),
         # TP4056 support rails
-        box(26.0, 2.0, TP_STANDOFF + 0.1, RIGHT_X0 + 3.0, TP_Y0 + 5.0, FLOOR - 0.1),
-        box(26.0, 2.0, TP_STANDOFF + 0.1, RIGHT_X0 + 3.0, TP_Y0 + 19.4, FLOOR - 0.1),
+        box(26.0, 2.0, TP_STANDOFF + 0.1, RIGHT_X0 + 3.0, TP_Y0 + 0.5, FLOOR - 0.1),
+        box(26.0, 2.0, TP_STANDOFF + 0.1, RIGHT_X0 + 3.0, TP_Y0 + 14.9, FLOOR - 0.1),
         # SPDT switch retaining cradle
         box(2.2, 5.3, 10.6, SW_X_CENTER - 10.5, WALL - 0.1, FLOOR - 0.1),
         box(2.2, 5.3, 10.6, SW_X_CENTER + 8.3, WALL - 0.1, FLOOR - 0.1),
@@ -191,10 +194,13 @@ def build_base():
     for bx, by in BOSS_COORDS:
         base = base.fuse(cyl(BOSS_OD, INNER_H - 0.1, bx, by, FLOOR - 0.1))
 
-    # Cutouts (wide flared dual ESP32 USB-C + flared TP4056 USB-C + SPDT slot)
+    # Cutouts (wide flared dual ESP32 USB-C + flared TP4056 USB-C + SPDT slot & 2x M2 screw holes)
     base = base.cut(pill_y(ESP_DUAL_CX, ESP_USB_Z, ESP_DUAL_W, USBC_H, WALL + 1.0))
     base = base.cut(box(SW_SLOT_W, WALL + 1.5, SW_SLOT_H, SW_X_CENTER - SW_SLOT_W / 2.0, -0.5, SW_Z_CENTER - SW_SLOT_H / 2.0))
-    base = base.cut(pill_x(TP_Y_CENTER + 4.5, TP_USB_Z, USBC_W, USBC_H, WALL + 1.5))
+    for dx in (-SW_HOLE_DX, SW_HOLE_DX):
+        base = base.cut(cyl(SW_HOLE_D, WALL + 1.5, SW_X_CENTER + dx, -0.5, SW_Z_CENTER, App.Vector(0, 1, 0)))
+        base = base.cut(Part.makeCone(2.1, SW_HOLE_D / 2.0, 1.0, App.Vector(SW_X_CENTER + dx, -0.05, SW_Z_CENTER), App.Vector(0, 1, 0)))
+    base = base.cut(pill_x(TP_Y_CENTER, TP_USB_Z, USBC_W, USBC_H, WALL + 1.5))
 
     # Pilot holes
     for bx, by in BOSS_COORDS:
@@ -258,7 +264,7 @@ def build_lid():
         lid = lid.cut(box(0.6, 4.2, LID_T + 1.0, BTN1_X + 1.6, by - 2.1, BASE_H - 0.5))
 
     # TP4056 Charge LED + Exact ESP32-S3 4-leg SMD RGB LED cutout (Ø 3.4 mm + 45° top chamfer)
-    lid = lid.cut(cyl(2.8, LID_T + 2.0, OUTER_W - WALL - 8.0, TP_Y_CENTER + 4.5, BASE_H - 1.0))
+    lid = lid.cut(cyl(2.8, LID_T + 2.0, OUTER_W - WALL - 8.0, TP_Y_CENTER, BASE_H - 1.0))
     lid = lid.cut(cyl(3.4, LID_T + 2.0, RGB_LED_X, RGB_LED_Y, BASE_H - 1.0))
     lid = lid.cut(Part.makeCone(1.7, 2.5, 0.9, App.Vector(RGB_LED_X, RGB_LED_Y, BASE_H + LID_T - 0.8)))
 
@@ -318,10 +324,22 @@ def main():
         # Rotate TP4056 from XZ plane to XY plane (USB port facing +X right wall)
         tp_s.rotate(App.Vector(0, 0, 0), App.Vector(1, 0, 0), 90)
         bb = tp_s.BoundBox
-        tp_s.translate(App.Vector(OUTER_W - WALL - 0.2 - bb.XMax, TP_Y0 + 4.5 - bb.YMin, FLOOR + TP_STANDOFF - bb.ZMin))
+        tp_s.translate(App.Vector(OUTER_W - WALL - 0.2 - bb.XMax, TP_Y0 - bb.YMin, FLOOR + TP_STANDOFF - bb.ZMin))
         tp_obj = doc.addObject("Part::Feature", "TP4056_Charger")
         tp_obj.Shape = tp_s
         grp.addObject(tp_obj)
+
+    if os.path.exists("SPDT ON-ON Micro Slide Switch v7.stl"):
+        sw_mesh = Mesh.Mesh("SPDT ON-ON Micro Slide Switch v7.stl")
+        # Rotate +90 deg around X so +Z (slider knob) points out -Y (front wall) and flange sits at Y=WALL
+        pl = App.Placement(
+            App.Vector(SW_X_CENTER, WALL + 0.4, SW_Z_CENTER),
+            App.Rotation(App.Vector(1, 0, 0), 90),
+        )
+        sw_mesh.Placement = pl
+        sw_obj = doc.addObject("Mesh::Feature", "SPDT_Slide_Switch")
+        sw_obj.Mesh = sw_mesh
+        grp.addObject(sw_obj)
 
     doc.recompute()
 
