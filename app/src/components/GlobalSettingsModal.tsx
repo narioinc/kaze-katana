@@ -9,8 +9,8 @@ interface SavePatchModalProps {
 }
 
 export const SavePatchModal: React.FC<SavePatchModalProps> = ({ katana, onClose }) => {
-  const currentCh = katana.get2x7(ADDR.PATCH_SEL, 0);
-  const [targetSlot, setTargetSlot] = useState<number>(currentCh === 4 ? 0 : currentCh);
+  const currentCh = katana.get2x7(ADDR.PATCH_SEL, 1);
+  const [targetSlot, setTargetSlot] = useState<number>(currentCh === 0 ? 1 : currentCh);
   const [name, setName] = useState<string>(katana.getPatchName());
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
 

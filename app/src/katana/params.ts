@@ -129,11 +129,11 @@ export const ADDR = {
 } as const;
 
 export const CHANNELS = [
-  { id: 4, label: 'PANEL', short: 'PNL', writable: false },
-  { id: 0, label: 'CH A1', short: 'A1', writable: true },
-  { id: 1, label: 'CH A2', short: 'A2', writable: true },
-  { id: 2, label: 'CH A3', short: 'A3', writable: true },
-  { id: 3, label: 'CH A4', short: 'A4', writable: true },
+  { id: 0, label: 'PANEL', short: 'PNL', writable: false },
+  { id: 1, label: 'CH A1', short: 'A1', writable: true },
+  { id: 2, label: 'CH A2', short: 'A2', writable: true },
+  { id: 3, label: 'CH A3', short: 'A3', writable: true },
+  { id: 4, label: 'CH A4', short: 'A4', writable: true },
   { id: 5, label: 'CH B1', short: 'B1', writable: true },
   { id: 6, label: 'CH B2', short: 'B2', writable: true },
   { id: 7, label: 'CH B3', short: 'B3', writable: true },

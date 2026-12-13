@@ -53,7 +53,7 @@ export const App: React.FC = () => {
     e.target.value = '';
   };
 
-  const activeChannel = katana.get2x7(ADDR.PATCH_SEL, 4);
+  const activeChannel = katana.get2x7(ADDR.PATCH_SEL, 0);
   const patchName = katana.getPatchName();
 
   useEffect(() => {

@@ -60,7 +60,7 @@ static void footswitch_task(void *arg)
             if (pressed && !prev[i]) {
                 // Falling edge (debounced by 25ms loop)
                 if (i < 4) {
-                    uint8_t ch = s_bank_b ? (uint8_t)(5 + i) : (uint8_t)i;
+                    uint8_t ch = s_bank_b ? (uint8_t)(5 + i) : (uint8_t)(1 + i);
                     send_channel(ch);
                 } else if (i == 5) {
                     send_tap_tempo();
@@ -68,8 +68,8 @@ static void footswitch_task(void *arg)
                 hold_ticks[i] = 0;
             } else if (pressed && prev[i]) {
                 hold_ticks[i]++;
-                if (i == 4 && hold_ticks[i] == 24) { // ~600ms long press -> PANEL
-                    send_channel(4);
+                if (i == 4 && hold_ticks[i] == 24) { // ~600ms long press -> PANEL (0)
+                    send_channel(0);
                 }
             } else if (!pressed && prev[i]) {
                 if (i == 4 && hold_ticks[i] < 24) {

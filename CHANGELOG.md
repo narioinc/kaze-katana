@@ -5,6 +5,7 @@ All notable changes to **Kaze-Katana (風 · 刀)** are documented in this file.
 ## [Unreleased]
 
 ### Wireless Katana Studio (`app/`)
+- **Channel Mapping Fix (`0x00010000`):** Fixed Katana MkII SysEx `PATCH_SEL` slot mapping to `0 = PANEL, 1..4 = A1..A4, 5..8 = B1..B4` in both the Studio UI and GPIO footswitch firmware.
 - **Mobile & Tablet Responsive UI:** Added full responsive breakpoints (`<= 960px` tablet, `<= 640px` phone) with wrapping connection bar (`RECONNECT`, `SYNC`, `FLASH ESP32`), 2-column utility buttons, auto-fit rotary knob grids, horizontal Cab Resonance row, scrollable `90dvh` modals, and iOS standalone PWA safe-area insets.
 
 ## [v0.2.0] - 2026-12-13
