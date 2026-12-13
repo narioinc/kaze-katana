@@ -20,7 +20,7 @@ PART = "assembly";
 // --- Enclosure Global Parameters ---
 WALL        = 2.0;    // Perimeter wall thickness (5 x 0.4 mm perimeters)
 FLOOR       = 1.6;    // Base floor thickness
-LID_T       = 1.6;    // Lid top thickness
+LID_T       = 2.0;    // Lid top thickness (gives 1.0 mm solid seat under M2.5 SHCS counterbore)
 LIP_H       = 1.4;    // Lid alignment lip depth
 LIP_CLEAR   = 0.25;   // FDM slip fit clearance per side
 CORNER_R    = 3.5;    // Sleek outer corner fillet
@@ -49,12 +49,13 @@ OUTER_L     = INNER_L + 2 * WALL;                  // 86.0 mm
 BASE_H      = FLOOR + INNER_H;                     // 15.6 mm
 TOTAL_H     = BASE_H + LID_T;                      // 17.2 mm
 
-// Corner M2.5 screw bosses (inset from outer corners)
+// Corner M2.5 Allen socket head cap screw (DIN 912) bosses
 BOSS_OFFSET = 4.6;
 BOSS_OD     = 5.4;
 BOSS_PILOT  = 2.1;    // M2.5 self-tapping pilot hole
 BOSS_CLR    = 2.8;    // Lid clearance hole
-BOSS_CSK    = 5.2;    // Lid countersink
+BOSS_CBORE  = 5.0;    // M2.5 SHCS flat counterbore diameter (head Ø 4.5 mm + 0.5 mm)
+BOSS_CB_D   = 1.0;    // Flat counterbore depth (leaves 1.0 mm solid bearing seat)
 
 // USB-C cutout dimensions (generous for thick/braided USB-C overmolds + 45° outer flare)
 USBC_W       = 14.0;
@@ -268,10 +269,10 @@ module enclosure_base() {
             translate([SW_X_CENTER + dx, -0.5, SW_Z_CENTER])
                 rotate([-90, 0, 0])
                     cylinder(d = SW_HOLE_D, h = WALL + 1.5);
-            // Outer M2 countersink on front face
+            // Outer M2 Allen SHCS flat counterbore on front face (head Ø 3.8 mm -> 4.2 mm)
             translate([SW_X_CENTER + dx, -0.05, SW_Z_CENTER])
                 rotate([-90, 0, 0])
-                    cylinder(d1 = 4.2, d2 = SW_HOLE_D, h = 1.0);
+                    cylinder(d = 4.2, h = 0.85);
         }
 
         // 3. TP4056 USB-C Charging Port (Right wall, X = OUTER_W)
@@ -344,12 +345,12 @@ module enclosure_lid() {
                 cylinder(d = 2.4, h = BTN_PLUNGER_H + 0.1);
         }
 
-        // 4x M2.5 clearance + countersink holes
+        // 4x M2.5 Allen SHCS clearance + flat counterbore holes
         corner_positions() {
             translate([0, 0, -LIP_H - 1])
                 cylinder(d = BOSS_CLR, h = LID_T + LIP_H + 2);
-            translate([0, 0, LID_T - 1.1])
-                cylinder(d1 = BOSS_CLR, d2 = BOSS_CSK, h = 1.2);
+            translate([0, 0, LID_T - BOSS_CB_D])
+                cylinder(d = BOSS_CBORE, h = BOSS_CB_D + 0.2);
         }
 
         // Compliant U-shaped cantilever flexure slots around BOOT & RST buttons (0.6 mm kerf)

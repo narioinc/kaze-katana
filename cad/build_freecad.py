@@ -10,7 +10,7 @@ import Part
 
 WALL        = 2.0
 FLOOR       = 1.6
-LID_T       = 1.6
+LID_T       = 2.0
 LIP_H       = 1.4
 LIP_CLEAR   = 0.25
 CORNER_R    = 3.5
@@ -34,7 +34,8 @@ BOSS_OFFSET = 4.6
 BOSS_OD     = 5.4
 BOSS_PILOT  = 2.1
 BOSS_CLR    = 2.8
-BOSS_CSK    = 5.2
+BOSS_CBORE  = 5.0
+BOSS_CB_D   = 1.0
 
 USBC_W      = 14.0
 USBC_H      = 7.6
@@ -202,7 +203,7 @@ def build_base():
     base = base.cut(box(SW_SLOT_W, WALL + 1.5, SW_SLOT_H, SW_X_CENTER - SW_SLOT_W / 2.0, -0.5, SW_Z_CENTER - SW_SLOT_H / 2.0))
     for dx in (-SW_HOLE_DX, SW_HOLE_DX):
         base = base.cut(cyl(SW_HOLE_D, WALL + 1.5, SW_X_CENTER + dx, -0.5, SW_Z_CENTER, App.Vector(0, 1, 0)))
-        base = base.cut(Part.makeCone(2.1, SW_HOLE_D / 2.0, 1.0, App.Vector(SW_X_CENTER + dx, -0.05, SW_Z_CENTER), App.Vector(0, 1, 0)))
+        base = base.cut(cyl(4.2, 0.85, SW_X_CENTER + dx, -0.05, SW_Z_CENTER, App.Vector(0, 1, 0)))
     base = base.cut(pill_x(TP_Y_CENTER, TP_USB_Z, USBC_W, USBC_H, WALL + 1.5))
 
     # Pilot holes
@@ -260,11 +261,10 @@ def build_lid():
     lid = lid.fuse(cyl(2.4, BTN_PLUNGER_H + 0.1, BTN1_X, BTN1_Y, BASE_H - BTN_PLUNGER_H))
     lid = lid.fuse(cyl(2.4, BTN_PLUNGER_H + 0.1, BTN2_X, BTN2_Y, BASE_H - BTN_PLUNGER_H))
 
-    # Screw clearance + countersink holes
+    # Screw clearance + M2.5 Allen SHCS flat counterbore holes
     for bx, by in BOSS_COORDS:
         lid = lid.cut(cyl(BOSS_CLR, LID_T + LIP_H + 2.0, bx, by, BASE_H - LIP_H - 1.0))
-        csk = Part.makeCone(BOSS_CLR / 2.0, BOSS_CSK / 2.0, 1.2, App.Vector(bx, by, BASE_H + LID_T - 1.1))
-        lid = lid.cut(csk)
+        lid = lid.cut(cyl(BOSS_CBORE, BOSS_CB_D + 0.2, bx, by, BASE_H + LID_T - BOSS_CB_D))
 
     # Compliant U-shaped cantilever flexure slots around BOOT & RST buttons (0.6 mm kerf)
     for by in (BTN1_Y, BTN2_Y):
