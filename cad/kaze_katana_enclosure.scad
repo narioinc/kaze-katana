@@ -56,9 +56,10 @@ BOSS_PILOT  = 2.1;    // M2.5 self-tapping pilot hole
 BOSS_CLR    = 2.8;    // Lid clearance hole
 BOSS_CSK    = 5.2;    // Lid countersink
 
-// USB-C cutout pill dimensions (generous for molded USB-C cable plugs)
-USBC_W      = 11.4;
-USBC_H      = 6.0;
+// USB-C cutout dimensions (generous for thick/braided USB-C overmolds + 45° outer flare)
+USBC_W       = 14.0;
+USBC_H       = 7.6;
+USBC_FLARE   = 1.2;   // 45-degree outer chamfer depth
 
 // Derived X coordinates (from outer left X=0)
 ESP_X0      = WALL;
@@ -71,6 +72,8 @@ RIGHT_X0    = DIV_X0 + DIVIDER_W;
 ESP_PCB_X0  = ESP_X0 + 0.43; // Centered in 28.8 mm bay
 ESP_USB1_X  = ESP_PCB_X0 + 8.01;
 ESP_USB2_X  = ESP_PCB_X0 + 19.93;
+ESP_DUAL_CX = (ESP_USB1_X + ESP_USB2_X) / 2;
+ESP_DUAL_W  = (ESP_USB2_X - ESP_USB1_X) + 13.6; // ~25.5 mm wide dual-port opening
 ESP_USB_Z   = FLOOR + ESP_LEDGE_Z + 1.0 + 1.6; // PCB bottom + 1.0 PCB + 1.6 port center = 13.2 mm
 
 // TP4056 sits in front-right zone (X: RIGHT_X0 + 1.5 .. +19.5, Y: WALL .. WALL + 22.0)
@@ -107,23 +110,53 @@ module rounded_box(w, l, h, r) {
 }
 
 module pill_cutout_y(cx, cz, pw, ph, depth) {
-    // Horizontal pill cutout through a Y-facing wall
+    // Horizontal pill cutout through Y=0 wall with 45-degree outer chamfer flare
     translate([cx, -0.5, cz])
         rotate([-90, 0, 0])
             hull() {
                 translate([-(pw - ph)/2, 0, 0]) cylinder(d = ph, h = depth + 1);
                 translate([ (pw - ph)/2, 0, 0]) cylinder(d = ph, h = depth + 1);
             }
+    // Outer 45° flare on front face (Y = 0 .. USBC_FLARE)
+    hull() {
+        translate([cx, -0.2, cz])
+            rotate([-90, 0, 0])
+                hull() {
+                    translate([-(pw - ph)/2, 0, 0]) cylinder(d = ph + 2*USBC_FLARE, h = 0.25);
+                    translate([ (pw - ph)/2, 0, 0]) cylinder(d = ph + 2*USBC_FLARE, h = 0.25);
+                }
+        translate([cx, USBC_FLARE, cz])
+            rotate([-90, 0, 0])
+                hull() {
+                    translate([-(pw - ph)/2, 0, 0]) cylinder(d = ph, h = 0.1);
+                    translate([ (pw - ph)/2, 0, 0]) cylinder(d = ph, h = 0.1);
+                }
+    }
 }
 
 module pill_cutout_x(cy, cz, pw, ph, depth) {
-    // Horizontal pill cutout through an X-facing wall
+    // Horizontal pill cutout through X=OUTER_W wall with 45-degree outer chamfer flare
     translate([OUTER_W - depth - 0.5, cy, cz])
         rotate([0, 90, 0])
             hull() {
                 translate([0, -(pw - ph)/2, 0]) cylinder(d = ph, h = depth + 1);
                 translate([0,  (pw - ph)/2, 0]) cylinder(d = ph, h = depth + 1);
             }
+    // Outer 45° flare on right face (X = OUTER_W - USBC_FLARE .. OUTER_W)
+    hull() {
+        translate([OUTER_W - 0.05, cy, cz])
+            rotate([0, 90, 0])
+                hull() {
+                    translate([0, -(pw - ph)/2, 0]) cylinder(d = ph + 2*USBC_FLARE, h = 0.25);
+                    translate([0,  (pw - ph)/2, 0]) cylinder(d = ph + 2*USBC_FLARE, h = 0.25);
+                }
+        translate([OUTER_W - USBC_FLARE, cy, cz])
+            rotate([0, 90, 0])
+                hull() {
+                    translate([0, -(pw - ph)/2, 0]) cylinder(d = ph, h = 0.1);
+                    translate([0,  (pw - ph)/2, 0]) cylinder(d = ph, h = 0.1);
+                }
+    }
 }
 
 module corner_positions() {
@@ -209,9 +242,8 @@ module enclosure_base() {
 
         // --- Cutouts ---
 
-        // 1. ESP32-S3 Dual USB-C Ports (Front wall, Y = 0)
-        pill_cutout_y(ESP_USB1_X, ESP_USB_Z, USBC_W, USBC_H, WALL + 1.0);
-        pill_cutout_y(ESP_USB2_X, ESP_USB_Z, USBC_W, USBC_H, WALL + 1.0);
+        // 1. ESP32-S3 Wide Dual USB-C Window with 45° outer flare (Front wall, Y = 0)
+        pill_cutout_y(ESP_DUAL_CX, ESP_USB_Z, ESP_DUAL_W, USBC_H, WALL + 1.0);
 
         // 2. SPDT Power Slide Switch actuator slot (Front wall, right side)
         translate([SW_X_CENTER - SW_SLOT_W/2, -0.5, SW_Z_CENTER - SW_SLOT_H/2])
@@ -261,9 +293,9 @@ module enclosure_lid() {
                 corner_positions()
                     translate([0, 0, -LIP_H - 0.5])
                         cylinder(d = BOSS_OD + 1.0, h = LIP_H + 1.0);
-                // Notch lip above ESP32 dual USB-C ports for clean drop-in clearance
-                translate([ESP_USB1_X - USBC_W/2, WALL - 0.5, -LIP_H - 0.5])
-                    cube([ESP_USB2_X - ESP_USB1_X + USBC_W, 3.0, LIP_H + 1.0]);
+                // Notch lip above ESP32 dual USB-C window for thick cable plug clearance
+                translate([ESP_DUAL_CX - ESP_DUAL_W/2 - 0.5, WALL - 0.5, -LIP_H - 0.5])
+                    cube([ESP_DUAL_W + 1.0, 3.0, LIP_H + 1.0]);
             }
 
             // Gentle battery hold-down foam/rib pad on underside of lid (prevents rattle)

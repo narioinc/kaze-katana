@@ -35,8 +35,9 @@ BOSS_PILOT  = 2.1
 BOSS_CLR    = 2.8
 BOSS_CSK    = 5.2
 
-USBC_W      = 11.4
-USBC_H      = 6.0
+USBC_W      = 14.0
+USBC_H      = 7.6
+USBC_FLARE  = 1.2
 
 ESP_X0      = WALL
 DIV_X0      = WALL + ESP_BAY_W
@@ -45,6 +46,8 @@ RIGHT_X0    = DIV_X0 + DIVIDER_W
 ESP_PCB_X0  = ESP_X0 + 0.43
 ESP_USB1_X  = ESP_PCB_X0 + 8.01
 ESP_USB2_X  = ESP_PCB_X0 + 19.93
+ESP_DUAL_CX = (ESP_USB1_X + ESP_USB2_X) / 2.0
+ESP_DUAL_W  = (ESP_USB2_X - ESP_USB1_X) + 13.6
 ESP_USB_Z   = FLOOR + ESP_LEDGE_Z + 1.0 + 1.6
 
 TP_Y0       = WALL + 1.0
@@ -88,7 +91,29 @@ def pill_y(cx, cz, pw, ph, depth):
     c1 = cyl(ph, depth + 1.0, cx - span / 2.0, -0.5, cz, App.Vector(0, 1, 0))
     c2 = cyl(ph, depth + 1.0, cx + span / 2.0, -0.5, cz, App.Vector(0, 1, 0))
     mid = box(span, depth + 1.0, ph, cx - span / 2.0, -0.5, cz - ph / 2.0)
-    return c1.fuse(c2).fuse(mid)
+    cut = c1.fuse(c2).fuse(mid)
+    # 45-degree outer chamfer flare at Y=0..USBC_FLARE
+    f_r1 = ph / 2.0 + USBC_FLARE
+    f_r2 = ph / 2.0
+    fc1 = Part.makeCone(f_r1, f_r2, USBC_FLARE, App.Vector(cx - span / 2.0, 0.0, cz), App.Vector(0, 1, 0))
+    fc2 = Part.makeCone(f_r1, f_r2, USBC_FLARE, App.Vector(cx + span / 2.0, 0.0, cz), App.Vector(0, 1, 0))
+    # Tapered center prism between the two cones
+    w_outer = Part.makePolygon([
+        App.Vector(cx - span/2.0, -0.2, cz - f_r1 - 0.2),
+        App.Vector(cx + span/2.0, -0.2, cz - f_r1 - 0.2),
+        App.Vector(cx + span/2.0, -0.2, cz + f_r1 + 0.2),
+        App.Vector(cx - span/2.0, -0.2, cz + f_r1 + 0.2),
+        App.Vector(cx - span/2.0, -0.2, cz - f_r1 - 0.2),
+    ])
+    w_inner = Part.makePolygon([
+        App.Vector(cx - span/2.0, USBC_FLARE, cz - f_r2),
+        App.Vector(cx + span/2.0, USBC_FLARE, cz - f_r2),
+        App.Vector(cx + span/2.0, USBC_FLARE, cz + f_r2),
+        App.Vector(cx - span/2.0, USBC_FLARE, cz + f_r2),
+        App.Vector(cx - span/2.0, USBC_FLARE, cz - f_r2),
+    ])
+    fmid = Part.makeLoft([w_outer, w_inner], True, True)
+    return cut.fuse(fc1).fuse(fc2).fuse(fmid)
 
 
 def pill_x(cy, cz, pw, ph, depth):
@@ -97,7 +122,29 @@ def pill_x(cy, cz, pw, ph, depth):
     c1 = cyl(ph, depth + 1.0, x0, cy - span / 2.0, cz, App.Vector(1, 0, 0))
     c2 = cyl(ph, depth + 1.0, x0, cy + span / 2.0, cz, App.Vector(1, 0, 0))
     mid = box(depth + 1.0, span, ph, x0, cy - span / 2.0, cz - ph / 2.0)
-    return c1.fuse(c2).fuse(mid)
+    cut = c1.fuse(c2).fuse(mid)
+    # 45-degree outer chamfer flare at X=OUTER_W-USBC_FLARE..OUTER_W
+    f_r1 = ph / 2.0
+    f_r2 = ph / 2.0 + USBC_FLARE
+    xf = OUTER_W - USBC_FLARE
+    fc1 = Part.makeCone(f_r1, f_r2, USBC_FLARE, App.Vector(xf, cy - span / 2.0, cz), App.Vector(1, 0, 0))
+    fc2 = Part.makeCone(f_r1, f_r2, USBC_FLARE, App.Vector(xf, cy + span / 2.0, cz), App.Vector(1, 0, 0))
+    w_inner = Part.makePolygon([
+        App.Vector(xf, cy - span/2.0, cz - f_r1),
+        App.Vector(xf, cy + span/2.0, cz - f_r1),
+        App.Vector(xf, cy + span/2.0, cz + f_r1),
+        App.Vector(xf, cy - span/2.0, cz + f_r1),
+        App.Vector(xf, cy - span/2.0, cz - f_r1),
+    ])
+    w_outer = Part.makePolygon([
+        App.Vector(OUTER_W + 0.2, cy - span/2.0, cz - f_r2 - 0.2),
+        App.Vector(OUTER_W + 0.2, cy + span/2.0, cz - f_r2 - 0.2),
+        App.Vector(OUTER_W + 0.2, cy + span/2.0, cz + f_r2 + 0.2),
+        App.Vector(OUTER_W + 0.2, cy - span/2.0, cz + f_r2 + 0.2),
+        App.Vector(OUTER_W + 0.2, cy - span/2.0, cz - f_r2 - 0.2),
+    ])
+    fmid = Part.makeLoft([w_inner, w_outer], True, True)
+    return cut.fuse(fc1).fuse(fc2).fuse(fmid)
 
 
 def build_base():
@@ -135,9 +182,8 @@ def build_base():
     for bx, by in BOSS_COORDS:
         base = base.fuse(cyl(BOSS_OD, INNER_H - 0.1, bx, by, FLOOR - 0.1))
 
-    # Cutouts
-    base = base.cut(pill_y(ESP_USB1_X, ESP_USB_Z, USBC_W, USBC_H, WALL + 1.0))
-    base = base.cut(pill_y(ESP_USB2_X, ESP_USB_Z, USBC_W, USBC_H, WALL + 1.0))
+    # Cutouts (wide flared dual ESP32 USB-C + flared TP4056 USB-C + SPDT slot)
+    base = base.cut(pill_y(ESP_DUAL_CX, ESP_USB_Z, ESP_DUAL_W, USBC_H, WALL + 1.0))
     base = base.cut(box(SW_SLOT_W, WALL + 1.5, SW_SLOT_H, SW_X_CENTER - SW_SLOT_W / 2.0, -0.5, SW_Z_CENTER - SW_SLOT_H / 2.0))
     base = base.cut(pill_x(TP_Y_CENTER + 4.5, TP_USB_Z, USBC_W, USBC_H, WALL + 1.5))
 
@@ -175,8 +221,8 @@ def build_lid():
     lip = lip_out.cut(lip_in)
     for bx, by in BOSS_COORDS:
         lip = lip.cut(cyl(BOSS_OD + 1.0, LIP_H + 1.0, bx, by, BASE_H - LIP_H - 0.5))
-    # Notch lip above dual ESP32 USB-C ports
-    lip = lip.cut(box(ESP_USB2_X - ESP_USB1_X + USBC_W, 3.0, LIP_H + 1.0, ESP_USB1_X - USBC_W / 2.0, WALL - 0.5, BASE_H - LIP_H - 0.5))
+    # Notch lip above wide dual ESP32 USB-C window
+    lip = lip.cut(box(ESP_DUAL_W + 1.0, 3.0, LIP_H + 1.0, ESP_DUAL_CX - ESP_DUAL_W / 2.0 - 0.5, WALL - 0.5, BASE_H - LIP_H - 0.5))
 
     lid = lid.fuse(lip)
 
