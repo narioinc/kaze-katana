@@ -1,0 +1,11 @@
+{
+  "name": "Kaze-Katana Bridge Firmware",
+  "version": "0.1.0",
+  "chip": "ESP32-S3",
+  "baudRate": 460800,
+  "parts": [
+    { "path": "/firmware/bootloader.bin", "offset": 0 },
+    { "path": "/firmware/partition-table.bin", "offset": 32768 },
+    { "path": "/firmware/kaze_katana.bin", "offset": 65536 }
+  ]
+}

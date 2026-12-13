@@ -4,10 +4,12 @@ import { useKatana } from './katana/useKatana';
 import { AmpFaceplate } from './components/AmpFaceplate';
 import { EffectBlockId, SignalChain } from './components/SignalChain';
 import { EffectInspector } from './components/EffectInspector';
+import { FirmwareFlasherModal } from './components/FirmwareFlasherModal';
 
 export const App: React.FC = () => {
   const katana = useKatana();
   const [selectedBlock, setSelectedBlock] = useState<EffectBlockId>('reverb');
+  const [showFlasher, setShowFlasher] = useState(false);
   const [hostInput, setHostInput] = useState(katana.host);
   const [editingName, setEditingName] = useState(false);
   const [nameDraft, setNameDraft] = useState('');
@@ -114,6 +116,14 @@ export const App: React.FC = () => {
           >
             SYNC
           </button>
+          <button
+            type="button"
+            className="rack-btn"
+            onClick={() => setShowFlasher(true)}
+            title="Flash ESP32-S3 firmware over USB (WebSerial)"
+          >
+            FLASH ESP32
+          </button>
         </form>
       </header>
 
@@ -140,6 +150,8 @@ export const App: React.FC = () => {
         <SignalChain katana={katana} selected={selectedBlock} onSelect={setSelectedBlock} />
         <EffectInspector katana={katana} block={selectedBlock} />
       </main>
+
+      {showFlasher && <FirmwareFlasherModal onClose={() => setShowFlasher(false)} />}
     </div>
   );
 };
