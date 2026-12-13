@@ -43,12 +43,22 @@ ESP_X0      = WALL
 DIV_X0      = WALL + ESP_BAY_W
 RIGHT_X0    = DIV_X0 + DIVIDER_W
 
-ESP_PCB_X0  = ESP_X0 + 0.43
-ESP_USB1_X  = ESP_PCB_X0 + 8.01
-ESP_USB2_X  = ESP_PCB_X0 + 19.93
-ESP_DUAL_CX = (ESP_USB1_X + ESP_USB2_X) / 2.0
-ESP_DUAL_W  = (ESP_USB2_X - ESP_USB1_X) + 13.6
-ESP_USB_Z   = FLOOR + ESP_LEDGE_Z + 1.0 + 1.6
+ESP_PCB_X0    = ESP_X0 + 0.43
+ESP_PCB_Y0    = WALL + 0.2
+ESP_USB1_X    = ESP_PCB_X0 + 8.01
+ESP_USB2_X    = ESP_PCB_X0 + 19.93
+ESP_DUAL_CX   = (ESP_USB1_X + ESP_USB2_X) / 2.0
+ESP_DUAL_W    = (ESP_USB2_X - ESP_USB1_X) + 13.6
+ESP_USB_Z     = FLOOR + ESP_LEDGE_Z + 1.0 + 1.6
+
+# Exact ESP32-S3-WROOM-1.STEP tactile buttons & 4-leg SMD RGB LED
+BTN1_X        = ESP_PCB_X0 + 19.12
+BTN1_Y        = ESP_PCB_Y0 + 28.27
+BTN2_X        = ESP_PCB_X0 + 19.12
+BTN2_Y        = ESP_PCB_Y0 + 33.50
+RGB_LED_X     = ESP_PCB_X0 + 20.58
+RGB_LED_Y     = ESP_PCB_Y0 + 13.26
+BTN_PLUNGER_H = 1.8
 
 TP_Y0       = WALL + 1.0
 TP_Y_CENTER = TP_Y0 + 8.7
@@ -229,15 +239,48 @@ def build_lid():
     # Battery hold-down pad on underside
     lid = lid.fuse(box(18.0, 26.0, 1.8, RIGHT_X0 + 6.0, WALL + BAT_DIV_Y + 12.0, BASE_H - 1.8))
 
+    # Underside plunger nubs for BOOT & RST flexure push-buttons
+    lid = lid.fuse(cyl(2.4, BTN_PLUNGER_H + 0.1, BTN1_X, BTN1_Y, BASE_H - BTN_PLUNGER_H))
+    lid = lid.fuse(cyl(2.4, BTN_PLUNGER_H + 0.1, BTN2_X, BTN2_Y, BASE_H - BTN_PLUNGER_H))
+
     # Screw clearance + countersink holes
     for bx, by in BOSS_COORDS:
         lid = lid.cut(cyl(BOSS_CLR, LID_T + LIP_H + 2.0, bx, by, BASE_H - LIP_H - 1.0))
         csk = Part.makeCone(BOSS_CLR / 2.0, BOSS_CSK / 2.0, 1.2, App.Vector(bx, by, BASE_H + LID_T - 1.1))
         lid = lid.cut(csk)
 
-    # LED sight holes (TP4056 + ESP32)
-    lid = lid.cut(cyl(2.6, LID_T + 2.0, OUTER_W - WALL - 8.0, TP_Y_CENTER + 4.5, BASE_H - 1.0))
-    lid = lid.cut(cyl(2.6, LID_T + 2.0, ESP_X0 + 18.0, WALL + 18.0, BASE_H - 1.0))
+    # Compliant U-shaped cantilever flexure slots around BOOT & RST buttons (0.6 mm kerf)
+    for by in (BTN1_Y, BTN2_Y):
+        lid = lid.cut(box(8.2, 0.6, LID_T + 1.0, BTN1_X - 6.0, by - 2.1, BASE_H - 0.5))
+        lid = lid.cut(box(8.2, 0.6, LID_T + 1.0, BTN1_X - 6.0, by + 1.5, BASE_H - 0.5))
+        lid = lid.cut(box(0.6, 4.2, LID_T + 1.0, BTN1_X + 1.6, by - 2.1, BASE_H - 0.5))
+
+    # TP4056 Charge LED + Exact ESP32-S3 4-leg SMD RGB LED cutout (Ø 3.4 mm + 45° top chamfer)
+    lid = lid.cut(cyl(2.8, LID_T + 2.0, OUTER_W - WALL - 8.0, TP_Y_CENTER + 4.5, BASE_H - 1.0))
+    lid = lid.cut(cyl(3.4, LID_T + 2.0, RGB_LED_X, RGB_LED_Y, BASE_H - 1.0))
+    lid = lid.cut(Part.makeCone(1.7, 2.5, 0.9, App.Vector(RGB_LED_X, RGB_LED_Y, BASE_H + LID_T - 0.8)))
+
+    # Engraved "KAZE-KATANA" text (0.4 mm deep) on top shell
+    font_dir = "/usr/share/fonts/truetype/liberation/"
+    font_file = "LiberationSans-Bold.ttf"
+    if os.path.exists(os.path.join(font_dir, font_file)):
+        chars = Part.makeWireString("KAZE-KATANA", font_dir, font_file, 6.2, 0.4)
+        solids = []
+        for wires in chars:
+            if not wires:
+                continue
+            # Sort outer wire first by bounding box area so inner holes (A, etc.) cut cleanly
+            wires_sorted = sorted(wires, key=lambda w: w.BoundBox.XLength * w.BoundBox.YLength, reverse=True)
+            face = Part.Face(wires_sorted)
+            solids.append(face.extrude(App.Vector(0, 0, 0.6)))
+        if solids:
+            text_comp = Part.makeCompound(solids)
+            tbb = text_comp.BoundBox
+            cx = (tbb.XMin + tbb.XMax) / 2.0
+            cy = (tbb.YMin + tbb.YMax) / 2.0
+            text_comp.translate(App.Vector(OUTER_W / 2.0 - cx, OUTER_L * 0.68 - cy, BASE_H + LID_T - 0.4))
+            lid = lid.cut(text_comp)
+
     return lid.removeSplitter()
 
 

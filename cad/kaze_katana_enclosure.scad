@@ -70,11 +70,21 @@ RIGHT_X0    = DIV_X0 + DIVIDER_W;
 // Port 1 (USB-OTG): 8.01 mm from PCB left edge
 // Port 2 (UART)   : 19.93 mm from PCB left edge
 ESP_PCB_X0  = ESP_X0 + 0.43; // Centered in 28.8 mm bay
+ESP_PCB_Y0  = WALL + 0.2;    // Front PCB edge matches STEP alignment
 ESP_USB1_X  = ESP_PCB_X0 + 8.01;
 ESP_USB2_X  = ESP_PCB_X0 + 19.93;
 ESP_DUAL_CX = (ESP_USB1_X + ESP_USB2_X) / 2;
 ESP_DUAL_W  = (ESP_USB2_X - ESP_USB1_X) + 13.6; // ~25.5 mm wide dual-port opening
 ESP_USB_Z   = FLOOR + ESP_LEDGE_Z + 1.0 + 1.6; // PCB bottom + 1.0 PCB + 1.6 port center = 13.2 mm
+
+// Exact ESP32-S3-WROOM-1.STEP tactile buttons & 4-leg SMD RGB LED coordinates
+BTN1_X      = ESP_PCB_X0 + 19.12; // BOOT/RST tactile switch 1
+BTN1_Y      = ESP_PCB_Y0 + 28.27;
+BTN2_X      = ESP_PCB_X0 + 19.12; // RST/BOOT tactile switch 2
+BTN2_Y      = ESP_PCB_Y0 + 33.50;
+RGB_LED_X   = ESP_PCB_X0 + 20.58; // 4-leg 3x3 mm SMD WS2812 RGB LED
+RGB_LED_Y   = ESP_PCB_Y0 + 13.26;
+BTN_PLUNGER_H = 1.8;              // Reaches 0.2 mm above switch plunger (2.0 mm above PCB)
 
 // TP4056 sits in front-right zone (X: RIGHT_X0 + 1.5 .. +19.5, Y: WALL .. WALL + 22.0)
 // Rotated so 17.4 mm width is along X and USB-C port faces front wall (Y=0)
@@ -301,6 +311,12 @@ module enclosure_lid() {
             // Gentle battery hold-down foam/rib pad on underside of lid (prevents rattle)
             translate([RIGHT_X0 + 6.0, WALL + BAT_DIV_Y + 12.0, -1.8])
                 cube([18.0, 26.0, 1.8]);
+
+            // Underside plunger nubs for print-in-place BOOT & RST flexure buttons
+            translate([BTN1_X, BTN1_Y, -BTN_PLUNGER_H])
+                cylinder(d = 2.4, h = BTN_PLUNGER_H + 0.1);
+            translate([BTN2_X, BTN2_Y, -BTN_PLUNGER_H])
+                cylinder(d = 2.4, h = BTN_PLUNGER_H + 0.1);
         }
 
         // 4x M2.5 clearance + countersink holes
@@ -311,16 +327,39 @@ module enclosure_lid() {
                 cylinder(d1 = BOSS_CLR, d2 = BOSS_CSK, h = 1.2);
         }
 
+        // Compliant U-shaped cantilever flexure slots around BOOT & RST buttons (0.6 mm kerf)
+        // Hinge attaches on the left (-X) side; free tip presses directly over switch plunger
+        for (by = [BTN1_Y, BTN2_Y]) {
+            // Top & bottom horizontal slots (7.5 mm long)
+            translate([BTN1_X - 6.0, by - 2.1, -0.5])
+                cube([8.2, 0.6, LID_T + 1.0]);
+            translate([BTN1_X - 6.0, by + 1.5, -0.5])
+                cube([8.2, 0.6, LID_T + 1.0]);
+            // Right vertical slot connecting them
+            translate([BTN1_X + 1.6, by - 2.1, -0.5])
+                cube([0.6, 4.2, LID_T + 1.0]);
+        }
+
         // TP4056 Charge/Full LED sight hole
         translate([OUTER_W - WALL - 8.0, TP_Y_CENTER + 4.5, -1])
-            cylinder(d = 2.6, h = LID_T + 2);
+            cylinder(d = 2.8, h = LID_T + 2);
 
-        // ESP32-S3 Status RGB LED sight hole
-        translate([ESP_X0 + 18.0, WALL + 18.0, -1])
-            cylinder(d = 2.6, h = LID_T + 2);
+        // Exact ESP32-S3 4-leg SMD RGB LED cutout (Ø 3.4 mm + 45° top chamfer for wide viewing angle)
+        translate([RGB_LED_X, RGB_LED_Y, -1])
+            cylinder(d = 3.4, h = LID_T + 2);
+        translate([RGB_LED_X, RGB_LED_Y, LID_T - 0.8])
+            cylinder(d1 = 3.4, d2 = 5.0, h = 0.9);
+
+        // Button legends next to flexure tabs
+        translate([BTN1_X - 9.8, BTN1_Y, LID_T - 0.35])
+            linear_extrude(height = 0.5)
+                text("BOOT", size = 2.1, halign = "center", valign = "center", font = "Liberation Sans:style=Bold");
+        translate([BTN2_X - 9.8, BTN2_Y, LID_T - 0.35])
+            linear_extrude(height = 0.5)
+                text("RST", size = 2.1, halign = "center", valign = "center", font = "Liberation Sans:style=Bold");
 
         // Subtle engraved top wordmark (0.4 mm deep — crisp, support-free)
-        translate([OUTER_W / 2, OUTER_L * 0.56, LID_T - 0.4])
+        translate([OUTER_W / 2, OUTER_L * 0.68, LID_T - 0.4])
             linear_extrude(height = 0.6)
                 text("KAZE-KATANA", size = 5.4, halign = "center", valign = "center",
                      font = "Liberation Sans:style=Bold");
