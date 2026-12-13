@@ -38,7 +38,7 @@ export const App: React.FC = () => {
       <header className="top-bar">
         <div className="brand-block">
           <div className="brand-title">KAZE-KATANA</div>
-          <div className="brand-sub">風 · WIRELESS MkII STUDIO</div>
+          <div className="brand-sub">風 · WIRELESS KATANA STUDIO</div>
         </div>
 
         {/* Patch LCD Display */}

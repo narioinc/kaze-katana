@@ -162,7 +162,7 @@ export const ChainEditorModal: React.FC<ChainEditorModalProps> = ({ katana, onCl
             <div className="section-caption" style={{ marginBottom: 4 }}>
               SIGNAL CHAIN ROUTING
             </div>
-            <h2 className="modal-title">Edit Katana MkII Signal Path</h2>
+            <h2 className="modal-title">Edit Katana Signal Path</h2>
           </div>
           <button type="button" className="rack-btn" onClick={onClose}>
             ✕
