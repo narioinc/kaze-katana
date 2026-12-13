@@ -228,11 +228,20 @@ module enclosure_base() {
             translate([ESP_X0 + 6.0, WALL + ESP_BAY_L, FLOOR - 0.1])
                 cube([16.0, 2.0, ESP_LEDGE_Z + 2.6]);
 
-            // TP4056 support rails (2.0 mm tall, holds 28.3 x 17.4 mm PCB flat at Y = TP_Y0 .. TP_Y0 + 17.4)
-            translate([RIGHT_X0 + 3.0, TP_Y0 + 0.5, FLOOR - 0.1])
-                cube([26.0, 2.0, TP_STANDOFF + 0.1]);
-            translate([RIGHT_X0 + 3.0, TP_Y0 + 14.9, FLOOR - 0.1])
-                cube([26.0, 2.0, TP_STANDOFF + 0.1]);
+            // TP4056 3-axis snug cradle (PCB: X=36.9..65.2, Y=TP_Y0..TP_Y0+17.4, Z_top=FLOOR+TP_STANDOFF+0.94)
+            // Bottom support ledges (center open for solder joints)
+            translate([36.8, TP_Y0, FLOOR - 0.1])
+                cube([28.0, 2.2, TP_STANDOFF + 0.1]);
+            translate([36.8, TP_Y0 + 15.2, FLOOR - 0.1])
+                cube([28.0, 2.2, TP_STANDOFF + 0.1]);
+            // Front & rear lateral retaining lips (±0.15 mm snug fit around 17.4 mm PCB)
+            translate([36.8, TP_Y0 - 1.65, FLOOR - 0.1])
+                cube([27.5, 1.5, TP_STANDOFF + 1.9]);
+            translate([36.8, TP_Y0 + 17.55, FLOOR - 0.1])
+                cube([27.5, 1.5, TP_STANDOFF + 1.9]);
+            // Rear USB-C thrust backstop (absorbs plug insertion force, clears corner solder pads)
+            translate([34.8, TP_Y0 + 4.5, FLOOR - 0.1])
+                cube([1.95, 8.4, TP_STANDOFF + 2.3]);
 
             // SPDT Micro Slide Switch mounting cradle behind front wall (Y = WALL .. WALL + 5.2)
             // Holds the 19.5 mm wide flange securely
@@ -321,6 +330,12 @@ module enclosure_lid() {
             // Gentle battery hold-down foam/rib pad on underside of lid (prevents rattle)
             translate([RIGHT_X0 + 6.0, WALL + BAT_DIV_Y + 12.0, -1.8])
                 cube([18.0, 26.0, 1.8]);
+
+            // TP4056 top clamp pillars on lid underside (locks PCB in +Z when lid is closed)
+            translate([38.2, TP_Y0 + 1.0, -(BASE_H - (FLOOR + TP_STANDOFF + 1.15))])
+                cube([3.2, 2.2, BASE_H - (FLOOR + TP_STANDOFF + 1.15) + 0.1]);
+            translate([38.2, TP_Y0 + 14.2, -(BASE_H - (FLOOR + TP_STANDOFF + 1.15))])
+                cube([3.2, 2.2, BASE_H - (FLOOR + TP_STANDOFF + 1.15) + 0.1]);
 
             // Underside plunger nubs for print-in-place BOOT & RST flexure buttons
             translate([BTN1_X, BTN1_Y, -BTN_PLUNGER_H])

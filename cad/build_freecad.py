@@ -181,9 +181,12 @@ def build_base():
         box(3.3, 4.1, ESP_LEDGE_Z + 0.1, ESP_X0 - 0.1, WALL - 0.1, FLOOR - 0.1),
         box(3.3, 4.1, ESP_LEDGE_Z + 0.1, DIV_X0 - 3.2, WALL - 0.1, FLOOR - 0.1),
         box(16.0, 2.0, ESP_LEDGE_Z + 2.6, ESP_X0 + 6.0, WALL + ESP_BAY_L, FLOOR - 0.1),
-        # TP4056 support rails
-        box(26.0, 2.0, TP_STANDOFF + 0.1, RIGHT_X0 + 3.0, TP_Y0 + 0.5, FLOOR - 0.1),
-        box(26.0, 2.0, TP_STANDOFF + 0.1, RIGHT_X0 + 3.0, TP_Y0 + 14.9, FLOOR - 0.1),
+        # TP4056 3-axis snug cradle (bottom ledges, ±Y retaining lips, -X USB thrust backstop)
+        box(28.0, 2.2, TP_STANDOFF + 0.1, 36.8, TP_Y0, FLOOR - 0.1),
+        box(28.0, 2.2, TP_STANDOFF + 0.1, 36.8, TP_Y0 + 15.2, FLOOR - 0.1),
+        box(27.5, 1.5, TP_STANDOFF + 1.9, 36.8, TP_Y0 - 1.65, FLOOR - 0.1),
+        box(27.5, 1.5, TP_STANDOFF + 1.9, 36.8, TP_Y0 + 17.55, FLOOR - 0.1),
+        box(1.95, 8.4, TP_STANDOFF + 2.3, 34.8, TP_Y0 + 4.5, FLOOR - 0.1),
         # SPDT switch retaining cradle
         box(2.2, 5.3, 10.6, SW_X_CENTER - 10.5, WALL - 0.1, FLOOR - 0.1),
         box(2.2, 5.3, 10.6, SW_X_CENTER + 8.3, WALL - 0.1, FLOOR - 0.1),
@@ -246,6 +249,12 @@ def build_lid():
 
     # Battery hold-down pad on underside
     lid = lid.fuse(box(18.0, 26.0, 1.8, RIGHT_X0 + 6.0, WALL + BAT_DIV_Y + 12.0, BASE_H - 1.8))
+
+    # TP4056 top clamp pillars on lid underside (locks PCB in +Z)
+    tp_clamp_z = FLOOR + TP_STANDOFF + 1.15
+    tp_clamp_h = BASE_H - tp_clamp_z + 0.1
+    lid = lid.fuse(box(3.2, 2.2, tp_clamp_h, 38.2, TP_Y0 + 1.0, tp_clamp_z))
+    lid = lid.fuse(box(3.2, 2.2, tp_clamp_h, 38.2, TP_Y0 + 14.2, tp_clamp_z))
 
     # Underside plunger nubs for BOOT & RST flexure push-buttons
     lid = lid.fuse(cyl(2.4, BTN_PLUNGER_H + 0.1, BTN1_X, BTN1_Y, BASE_H - BTN_PLUNGER_H))
