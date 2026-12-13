@@ -78,13 +78,13 @@ ESP_DUAL_CX = (ESP_USB1_X + ESP_USB2_X) / 2;
 ESP_DUAL_W  = (ESP_USB2_X - ESP_USB1_X) + 13.6; // ~25.5 mm wide dual-port opening
 ESP_USB_Z   = FLOOR + ESP_LEDGE_Z + 1.0 + 1.6; // PCB bottom + 1.0 PCB + 1.6 port center = 13.2 mm
 
-// Exact ESP32-S3-WROOM-1.STEP tactile buttons & 4-leg SMD RGB LED coordinates
+// Exact ESP32-S3-WROOM-1.STEP tactile buttons & 4-leg WS2812B RGB LED (P302, '+' at top-left)
 BTN1_X      = ESP_PCB_X0 + 19.12; // BOOT/RST tactile switch 1
 BTN1_Y      = ESP_PCB_Y0 + 28.27;
 BTN2_X      = ESP_PCB_X0 + 19.12; // RST/BOOT tactile switch 2
 BTN2_Y      = ESP_PCB_Y0 + 33.50;
-RGB_LED_X   = ESP_PCB_X0 + 20.58; // 4-leg 3x3 mm SMD WS2812 RGB LED
-RGB_LED_Y   = ESP_PCB_Y0 + 13.26;
+RGB_LED_X   = ESP_PCB_X0 + 8.83;  // Exact 4-leg WS2812B RGB LED center
+RGB_LED_Y   = ESP_PCB_Y0 + 18.43;
 BTN_PLUNGER_H = 1.8;              // Reaches 0.2 mm above switch plunger (2.0 mm above PCB)
 
 // TP4056 sits in front-right zone (X: RIGHT_X0 + 1.5 .. +19.5, Y: WALL .. WALL + 22.0)
@@ -99,6 +99,9 @@ TP_L        = 29.5;   // Note: TP4056 is 28.3 mm long; fits cleanly with Y=2..31
 
 TP_Y0       = WALL + 10.5;     // Clears 8.1 mm SPDT body+pins (ends at Y=10.1) + 1.65 mm front lip
 TP_Y_CENTER = TP_Y0 + 8.7;     // Center of 17.4 mm TP4056 width
+TP_LED1_X   = OUTER_W - WALL - 0.2 - 9.69;  // 56.51 mm (T38/T39)
+TP_LED2_X   = OUTER_W - WALL - 0.2 - 14.59; // 51.61 mm (T40/T41)
+TP_LED_Y    = TP_Y0 + 0.78;                 // 13.28 mm
 TP_STANDOFF = 2.0;
 TP_USB_Z    = FLOOR + TP_STANDOFF + 0.94 + 1.4; // ~5.94 mm from bottom
 
@@ -357,15 +360,19 @@ module enclosure_lid() {
                 cube([0.6, 4.2, LID_T + 1.0]);
         }
 
-        // TP4056 Charge/Full LED sight hole
-        translate([OUTER_W - WALL - 8.0, TP_Y_CENTER, -1])
-            cylinder(d = 2.8, h = LID_T + 2);
+        // TP4056 LED1 & LED2 sight holes (Ø 2.2 mm + 45° top chamfer)
+        for (lx = [TP_LED1_X, TP_LED2_X]) {
+            translate([lx, TP_LED_Y, -1])
+                cylinder(d = 2.2, h = LID_T + 2);
+            translate([lx, TP_LED_Y, LID_T - 0.6])
+                cylinder(d1 = 2.2, d2 = 3.4, h = 0.7);
+        }
 
-        // Exact ESP32-S3 4-leg SMD RGB LED cutout (Ø 3.4 mm + 45° top chamfer for wide viewing angle)
+        // Exact ESP32-S3 4-leg WS2812B RGB LED cutout (Ø 3.8 mm + 45° top chamfer)
         translate([RGB_LED_X, RGB_LED_Y, -1])
-            cylinder(d = 3.4, h = LID_T + 2);
+            cylinder(d = 3.8, h = LID_T + 2);
         translate([RGB_LED_X, RGB_LED_Y, LID_T - 0.8])
-            cylinder(d1 = 3.4, d2 = 5.0, h = 0.9);
+            cylinder(d1 = 3.8, d2 = 5.4, h = 0.9);
 
         // Button legends next to flexure tabs
         translate([BTN1_X - 9.8, BTN1_Y, LID_T - 0.35])

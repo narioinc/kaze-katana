@@ -53,17 +53,20 @@ ESP_DUAL_CX   = (ESP_USB1_X + ESP_USB2_X) / 2.0
 ESP_DUAL_W    = (ESP_USB2_X - ESP_USB1_X) + 13.6
 ESP_USB_Z     = FLOOR + ESP_LEDGE_Z + 1.0 + 1.6
 
-# Exact ESP32-S3-WROOM-1.STEP tactile buttons & 4-leg SMD RGB LED
+# Exact ESP32-S3-WROOM-1.STEP tactile buttons & 4-leg WS2812B RGB LED (P302)
 BTN1_X        = ESP_PCB_X0 + 19.12
 BTN1_Y        = ESP_PCB_Y0 + 28.27
 BTN2_X        = ESP_PCB_X0 + 19.12
 BTN2_Y        = ESP_PCB_Y0 + 33.50
-RGB_LED_X     = ESP_PCB_X0 + 20.58
-RGB_LED_Y     = ESP_PCB_Y0 + 13.26
+RGB_LED_X     = ESP_PCB_X0 + 8.83
+RGB_LED_Y     = ESP_PCB_Y0 + 18.43
 BTN_PLUNGER_H = 1.8
 
 TP_Y0       = WALL + 10.5
 TP_Y_CENTER = TP_Y0 + 8.7
+TP_LED1_X   = OUTER_W - WALL - 0.2 - 9.69
+TP_LED2_X   = OUTER_W - WALL - 0.2 - 14.59
+TP_LED_Y    = TP_Y0 + 0.78
 TP_STANDOFF = 2.0
 TP_USB_Z    = FLOOR + TP_STANDOFF + 0.94 + 1.4
 
@@ -268,10 +271,14 @@ def build_lid():
         lid = lid.cut(box(8.2, 0.6, LID_T + 1.0, BTN1_X - 6.0, by + 1.5, BASE_H - 0.5))
         lid = lid.cut(box(0.6, 4.2, LID_T + 1.0, BTN1_X + 1.6, by - 2.1, BASE_H - 0.5))
 
-    # TP4056 Charge LED + Exact ESP32-S3 4-leg SMD RGB LED cutout (Ø 3.4 mm + 45° top chamfer)
-    lid = lid.cut(cyl(2.8, LID_T + 2.0, OUTER_W - WALL - 8.0, TP_Y_CENTER, BASE_H - 1.0))
-    lid = lid.cut(cyl(3.4, LID_T + 2.0, RGB_LED_X, RGB_LED_Y, BASE_H - 1.0))
-    lid = lid.cut(Part.makeCone(1.7, 2.5, 0.9, App.Vector(RGB_LED_X, RGB_LED_Y, BASE_H + LID_T - 0.8)))
+    # TP4056 LED1 & LED2 sight holes (Ø 2.2 mm + 45° top chamfer)
+    for lx in (TP_LED1_X, TP_LED2_X):
+        lid = lid.cut(cyl(2.2, LID_T + 2.0, lx, TP_LED_Y, BASE_H - 1.0))
+        lid = lid.cut(Part.makeCone(1.1, 1.7, 0.7, App.Vector(lx, TP_LED_Y, BASE_H + LID_T - 0.6)))
+
+    # Exact ESP32-S3 4-leg WS2812B RGB LED cutout (Ø 3.8 mm + 45° top chamfer)
+    lid = lid.cut(cyl(3.8, LID_T + 2.0, RGB_LED_X, RGB_LED_Y, BASE_H - 1.0))
+    lid = lid.cut(Part.makeCone(1.9, 2.7, 0.9, App.Vector(RGB_LED_X, RGB_LED_Y, BASE_H + LID_T - 0.8)))
 
     # Engraved "KAZE-KATANA" text (0.4 mm deep) on top shell
     font_dir = "/usr/share/fonts/truetype/liberation/"
