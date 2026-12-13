@@ -7,6 +7,7 @@ idf_component_register(
         "katana_proto.c"
         "udp_disc.c"
         "footswitch.c"
+        "status_led.c"
     INCLUDE_DIRS
         "."
     EMBED_FILES
@@ -22,4 +23,5 @@ idf_component_register(
         app_update
         usb
         mdns
+        led_strip
 )

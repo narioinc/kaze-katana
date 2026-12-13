@@ -1,4 +1,5 @@
 #include "wifi_prov.h"
+#include "status_led.h"
 
 #include <string.h>
 #include "freertos/FreeRTOS.h"
@@ -176,8 +177,9 @@ static void boot_btn_task(void *arg)
             held_ms += 100;
             if (held_ms >= BOOT_HOLD_RESET_MS) {
                 ESP_LOGW(TAG, "BOOT button held 3s -> clearing Wi-Fi credentials & rebooting");
+                status_led_set_state(LED_STATE_RESETTING);
                 wifi_prov_clear_creds();
-                vTaskDelay(pdMS_TO_TICKS(200));
+                vTaskDelay(pdMS_TO_TICKS(600));
                 esp_restart();
             }
         } else {

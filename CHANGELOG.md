@@ -4,6 +4,12 @@ All notable changes to **Kaze-Katana (風 · 刀)** are documented in this file.
 
 ## [Unreleased]
 
+### Firmware (`ESP32-S3`)
+- **Onboard RGB Status LED (`status_led.c`, GPIO 48):** Visual device state cues — Amber blink (connecting Wi-Fi), Solid Blue (AP setup mode), Green slow blink (Wi-Fi online, awaiting Katana USB), Solid Green (Wi-Fi + Katana ready), Cyan flash (live SysEx activity), Purple fast blink (Wi-Fi OTA updating), Red blink (BOOT 3s reset / error).
+
+### Hardware / CAD (`cad/`)
+- **Slim 3D-Printable Enclosure (`68.4 × 83.0 × 17.2 mm`):** Parametric OpenSCAD model + watertight 2-manifold STLs (`kaze_katana_base.stl`, `kaze_katana_lid.stl`) for ESP32-S3-DevKitC + 103048 LiPo + TP4056 + SPDT slide switch.
+
 ### Wireless Katana Studio (`app/`)
 - **Channel Mapping Fix (`0x00010000`):** Fixed Katana MkII SysEx `PATCH_SEL` slot mapping to `0 = PANEL, 1..4 = A1..A4, 5..8 = B1..B4` in both the Studio UI and GPIO footswitch firmware.
 - **Mobile & Tablet Responsive UI:** Added full responsive breakpoints (`<= 960px` tablet, `<= 640px` phone) with wrapping connection bar (`RECONNECT`, `SYNC`, `FLASH ESP32`), 2-column utility buttons, auto-fit rotary knob grids, horizontal Cab Resonance row, scrollable `90dvh` modals, and iOS standalone PWA safe-area insets.

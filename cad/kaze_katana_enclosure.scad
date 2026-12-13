@@ -1,0 +1,351 @@
+// ============================================================================
+// Kaze-Katana Slim 3D-Printable Enclosure (Parametric OpenSCAD)
+// ============================================================================
+// Components (measured directly from provided STEP/STL files):
+//   1. ESP32-S3-DevKitC : 27.94 x 63.39 x 12.94 mm (PCB 57.15 + 6.24 antenna,
+//                         header pins 8.60 mm below PCB, dual USB-C on front)
+//   2. 103048 LiPo      : 30.0 x 48.0 x 10.0 mm (+1.0 mm swelling margin)
+//   3. TP4056 Charger   : 28.30 x 17.40 x 3.62 mm (USB-C on front edge)
+//   4. SPDT Slide Switch: 19.50 x 4.30 x 13.60 mm (mounted on right edge)
+//
+// Outer Envelope: 68.4 (W) x 80.0 (L) x 17.2 (H) mm — ultra-slim side-by-side!
+// 100% support-free FDM print (0.4 mm nozzle, 0.2 mm layer height).
+// ============================================================================
+
+$fn = 48;
+
+// Select part to render: "base", "lid", "assembly", "exploded"
+PART = "assembly";
+
+// --- Enclosure Global Parameters ---
+WALL        = 2.0;    // Perimeter wall thickness (5 x 0.4 mm perimeters)
+FLOOR       = 1.6;    // Base floor thickness
+LID_T       = 1.6;    // Lid top thickness
+LIP_H       = 1.4;    // Lid alignment lip depth
+LIP_CLEAR   = 0.25;   // FDM slip fit clearance per side
+CORNER_R    = 3.5;    // Sleek outer corner fillet
+
+// --- Internal Layout Dimensions ---
+// Left bay: ESP32-S3-DevKitC
+ESP_BAY_W   = 28.8;   // 27.94 + 0.86 clearance
+ESP_BAY_L   = 65.0;   // 63.39 + 1.61 clearance
+ESP_LEDGE_Z = 9.0;    // Clears 8.60 mm bottom header pins (+0.40 mm margin)
+
+DIVIDER_W   = 1.6;    // Internal wall between ESP32 and Battery/Charger bay
+
+// Right bay: 103048 Battery (rear) + TP4056 & SPDT Switch (front)
+RIGHT_BAY_W = 34.0;   // 31.2 battery pocket + margin, and 17.8 TP4056 + 4.8 SPDT
+BAT_W       = 31.2;   // 30.0 + 1.2 clearance
+BAT_L       = 50.0;   // 48.0 + 2.0 lead/wire clearance
+BAT_DIV_Y   = 24.0;   // Divider Y between front TP4056/SPDT zone and rear battery
+
+// Inner & Outer Envelope
+INNER_W     = ESP_BAY_W + DIVIDER_W + RIGHT_BAY_W; // 64.4 mm
+INNER_L     = 79.0;                                // 24.0 front + 1.6 div + 48.0 bat + 5.4 rear boss clearance
+INNER_H     = 14.0;                                // Clears 13.33 mm ESP32 + 0.67 mm margin
+
+OUTER_W     = INNER_W + 2 * WALL;                  // 68.4 mm
+OUTER_L     = INNER_L + 2 * WALL;                  // 83.0 mm
+BASE_H      = FLOOR + INNER_H;                     // 15.6 mm
+TOTAL_H     = BASE_H + LID_T;                      // 17.2 mm
+
+// Corner M2.5 screw bosses (inset from outer corners)
+BOSS_OFFSET = 4.6;
+BOSS_OD     = 5.4;
+BOSS_PILOT  = 2.1;    // M2.5 self-tapping pilot hole
+BOSS_CLR    = 2.8;    // Lid clearance hole
+BOSS_CSK    = 5.2;    // Lid countersink
+
+// USB-C cutout pill dimensions (generous for molded USB-C cable plugs)
+USBC_W      = 11.4;
+USBC_H      = 6.0;
+
+// Derived X coordinates (from outer left X=0)
+ESP_X0      = WALL;
+DIV_X0      = WALL + ESP_BAY_W;
+RIGHT_X0    = DIV_X0 + DIVIDER_W;
+
+// Exact USB-C X centers from ESP32-S3-WROOM-1.STEP measurements:
+// Port 1 (USB-OTG): 8.01 mm from PCB left edge
+// Port 2 (UART)   : 19.93 mm from PCB left edge
+ESP_PCB_X0  = ESP_X0 + 0.43; // Centered in 28.8 mm bay
+ESP_USB1_X  = ESP_PCB_X0 + 8.01;
+ESP_USB2_X  = ESP_PCB_X0 + 19.93;
+ESP_USB_Z   = FLOOR + ESP_LEDGE_Z + 1.0 + 1.6; // PCB bottom + 1.0 PCB + 1.6 port center = 13.2 mm
+
+// TP4056 sits in front-right zone (X: RIGHT_X0 + 1.5 .. +19.5, Y: WALL .. WALL + 22.0)
+// Rotated so 17.4 mm width is along X and USB-C port faces front wall (Y=0)
+TP_W        = 17.8;
+TP_L        = 29.5;   // Note: TP4056 is 28.3 mm long; fits cleanly with Y=2..31.5!
+// Let's keep TP4056 rotated with 28.3 mm along X (parallel to front) OR along Y:
+// Along Y (Y: 2..30.5) leaves Y: 32.1..78.0 = 45.9 mm -> too short for 48 mm battery!
+// Along X (width 17.8 along Y, length 28.3 along X) leaves Y: 22..78 = 56 mm -> PERFECT for 48 mm battery!
+// Then TP4056 USB-C port faces the RIGHT wall (X=OUTER_W) at Y = WALL + 9.0,
+// and SPDT Slide Switch mounts on the FRONT wall (Y=0) at X = RIGHT_X0 + 15.0!
+
+TP_Y0       = WALL + 1.0;
+TP_Y_CENTER = TP_Y0 + 8.7;     // Center of 17.4 mm TP4056 width
+TP_STANDOFF = 2.0;
+TP_USB_Z    = FLOOR + TP_STANDOFF + 0.94 + 1.4; // ~5.94 mm from bottom
+
+// SPDT Micro Slide Switch on FRONT wall (Y=0), right side (X = RIGHT_X0 + 16.5)
+// Switch body: 19.5 mm wide (X) x 4.3 mm deep (Y) x 13.6 mm tall (Z)
+SW_X_CENTER = RIGHT_X0 + 16.5;
+SW_SLOT_W   = 9.0;
+SW_SLOT_H   = 4.8;
+SW_Z_CENTER = FLOOR + 7.2;
+
+// ============================================================================
+// Helper Modules
+// ============================================================================
+
+module rounded_box(w, l, h, r) {
+    linear_extrude(height = h)
+        offset(r = r)
+            offset(delta = -r)
+                square([w, l]);
+}
+
+module pill_cutout_y(cx, cz, pw, ph, depth) {
+    // Horizontal pill cutout through a Y-facing wall
+    translate([cx, -0.5, cz])
+        rotate([-90, 0, 0])
+            hull() {
+                translate([-(pw - ph)/2, 0, 0]) cylinder(d = ph, h = depth + 1);
+                translate([ (pw - ph)/2, 0, 0]) cylinder(d = ph, h = depth + 1);
+            }
+}
+
+module pill_cutout_x(cy, cz, pw, ph, depth) {
+    // Horizontal pill cutout through an X-facing wall
+    translate([OUTER_W - depth - 0.5, cy, cz])
+        rotate([0, 90, 0])
+            hull() {
+                translate([0, -(pw - ph)/2, 0]) cylinder(d = ph, h = depth + 1);
+                translate([0,  (pw - ph)/2, 0]) cylinder(d = ph, h = depth + 1);
+            }
+}
+
+module corner_positions() {
+    // 4 collision-free M2.5 screw bosses:
+    //   1. Front-mid (inside front-left of right bay, clear of ESP32 & SPDT switch)
+    //   2. Front-right corner
+    //   3. Rear-left corner (behind ESP32-S3)
+    //   4. Rear-right corner (behind 103048 battery)
+    coords = [
+        [RIGHT_X0 + 3.0,        BOSS_OFFSET + 0.4],
+        [OUTER_W - BOSS_OFFSET, BOSS_OFFSET + 0.4],
+        [BOSS_OFFSET,           OUTER_L - BOSS_OFFSET],
+        [OUTER_W - BOSS_OFFSET, OUTER_L - BOSS_OFFSET],
+    ];
+    for (p = coords) translate([p[0], p[1], 0]) children();
+}
+
+// ============================================================================
+// Base Shell
+// ============================================================================
+
+module enclosure_base() {
+    difference() {
+        union() {
+            // Outer slim rounded shell
+            difference() {
+                rounded_box(OUTER_W, OUTER_L, BASE_H, CORNER_R);
+                translate([WALL, WALL, FLOOR])
+                    rounded_box(INNER_W, INNER_L, INNER_H + 1, max(1.0, CORNER_R - WALL));
+            }
+
+            // Internal divider wall between ESP32 bay (left) and Battery/TP4056 bay (right)
+            difference() {
+                translate([DIV_X0, WALL - 0.1, FLOOR - 0.1])
+                    cube([DIVIDER_W, INNER_L + 0.2, INNER_H - LIP_H - 0.3]);
+                // Wire pass-through channel between TP4056/switch and ESP32 5V/GND
+                translate([DIV_X0 - 0.5, WALL + 14.0, FLOOR + 2.0])
+                    cube([DIVIDER_W + 1.0, 10.0, 7.0]);
+            }
+
+            // Battery retention wall separating front TP4056 zone (Y < 24) and rear 103048 battery
+            difference() {
+                translate([RIGHT_X0 - 0.1, WALL + BAT_DIV_Y, FLOOR - 0.1])
+                    cube([RIGHT_BAY_W + 0.2, 1.6, 10.6]);
+                // Battery lead wire slot
+                translate([RIGHT_X0 + 2.0, WALL + BAT_DIV_Y - 0.5, FLOOR + 3.0])
+                    cube([8.0, 2.6, 8.0]);
+            }
+
+            // ESP32-S3 stepped PCB support ledges (at Z = FLOOR + ESP_LEDGE_Z)
+            // Left ledge (under left PCB edge, clears pins) + Right ledge + Rear stop
+            translate([ESP_X0 - 0.1, WALL + 6.0, FLOOR - 0.1])
+                cube([1.7, 52.0, ESP_LEDGE_Z + 0.1]);
+            translate([DIV_X0 - 1.6, WALL + 6.0, FLOOR - 0.1])
+                cube([1.7, 52.0, ESP_LEDGE_Z + 0.1]);
+            // Front PCB stop posts (between/outside USB ports)
+            translate([ESP_X0 - 0.1, WALL - 0.1, FLOOR - 0.1])
+                cube([3.3, 4.1, ESP_LEDGE_Z + 0.1]);
+            translate([DIV_X0 - 3.2, WALL - 0.1, FLOOR - 0.1])
+                cube([3.3, 4.1, ESP_LEDGE_Z + 0.1]);
+            // Rear PCB retention stop (keeps 63.4 mm board + antenna snug)
+            translate([ESP_X0 + 6.0, WALL + ESP_BAY_L, FLOOR - 0.1])
+                cube([16.0, 2.0, ESP_LEDGE_Z + 2.6]);
+
+            // TP4056 support rails (2.0 mm tall, holds 28.3 x 17.4 mm PCB flat at Y = TP_Y0 + 4.5 .. + 21.9)
+            translate([RIGHT_X0 + 3.0, TP_Y0 + 5.0, FLOOR - 0.1])
+                cube([26.0, 2.0, TP_STANDOFF + 0.1]);
+            translate([RIGHT_X0 + 3.0, TP_Y0 + 19.4, FLOOR - 0.1])
+                cube([26.0, 2.0, TP_STANDOFF + 0.1]);
+
+            // SPDT Micro Slide Switch mounting cradle behind front wall (Y = WALL .. WALL + 5.2)
+            // Holds the 19.5 mm wide flange securely
+            translate([SW_X_CENTER - 10.5, WALL - 0.1, FLOOR - 0.1])
+                cube([2.2, 5.3, 10.6]);
+            translate([SW_X_CENTER + 8.3, WALL - 0.1, FLOOR - 0.1])
+                cube([2.2, 5.3, 10.6]);
+
+            // 4x Corner M2.5 screw bosses
+            corner_positions()
+                translate([0, 0, FLOOR - 0.1])
+                    cylinder(d = BOSS_OD, h = INNER_H - 0.1);
+        }
+
+        // --- Cutouts ---
+
+        // 1. ESP32-S3 Dual USB-C Ports (Front wall, Y = 0)
+        pill_cutout_y(ESP_USB1_X, ESP_USB_Z, USBC_W, USBC_H, WALL + 1.0);
+        pill_cutout_y(ESP_USB2_X, ESP_USB_Z, USBC_W, USBC_H, WALL + 1.0);
+
+        // 2. SPDT Power Slide Switch actuator slot (Front wall, right side)
+        translate([SW_X_CENTER - SW_SLOT_W/2, -0.5, SW_Z_CENTER - SW_SLOT_H/2])
+            cube([SW_SLOT_W, WALL + 1.5, SW_SLOT_H]);
+
+        // 3. TP4056 USB-C Charging Port (Right wall, X = OUTER_W)
+        pill_cutout_x(TP_Y_CENTER + 4.5, TP_USB_Z, USBC_W, USBC_H, WALL + 1.5);
+
+        // 4. Corner M2.5 self-tapping pilot holes
+        corner_positions()
+            translate([0, 0, FLOOR + 2.5])
+                cylinder(d = BOSS_PILOT, h = INNER_H + 1.0);
+
+        // 5. Subtle Wi-Fi antenna relief (thins rear wall behind WROOM antenna to 1.0 mm)
+        translate([ESP_X0 + 4.0, OUTER_L - WALL - 0.1, FLOOR + 6.0])
+            cube([20.0, WALL - 0.9, 7.5]);
+    }
+}
+
+// ============================================================================
+// Top Lid (Flush fit + internal alignment lip + LED windows + Kaze-Katana engraving)
+// ============================================================================
+
+module enclosure_lid() {
+    difference() {
+        union() {
+            // Outer top plate
+            rounded_box(OUTER_W, OUTER_L, LID_T, CORNER_R);
+
+            // Internal alignment lip (sits inside base cavity, clears corner bosses)
+            difference() {
+                translate([WALL + LIP_CLEAR, WALL + LIP_CLEAR, -LIP_H])
+                    rounded_box(
+                        INNER_W - 2 * LIP_CLEAR,
+                        INNER_L - 2 * LIP_CLEAR,
+                        LIP_H + 0.01,
+                        max(0.8, CORNER_R - WALL)
+                    );
+                translate([WALL + LIP_CLEAR + 1.4, WALL + LIP_CLEAR + 1.4, -LIP_H - 0.5])
+                    rounded_box(
+                        INNER_W - 2 * (LIP_CLEAR + 1.4),
+                        INNER_L - 2 * (LIP_CLEAR + 1.4),
+                        LIP_H + 1.0,
+                        max(0.5, CORNER_R - WALL - 1.2)
+                    );
+                // Cut lip away around the 4 corner screw bosses
+                corner_positions()
+                    translate([0, 0, -LIP_H - 0.5])
+                        cylinder(d = BOSS_OD + 1.0, h = LIP_H + 1.0);
+                // Notch lip above ESP32 dual USB-C ports for clean drop-in clearance
+                translate([ESP_USB1_X - USBC_W/2, WALL - 0.5, -LIP_H - 0.5])
+                    cube([ESP_USB2_X - ESP_USB1_X + USBC_W, 3.0, LIP_H + 1.0]);
+            }
+
+            // Gentle battery hold-down foam/rib pad on underside of lid (prevents rattle)
+            translate([RIGHT_X0 + 6.0, WALL + BAT_DIV_Y + 12.0, -1.8])
+                cube([18.0, 26.0, 1.8]);
+        }
+
+        // 4x M2.5 clearance + countersink holes
+        corner_positions() {
+            translate([0, 0, -LIP_H - 1])
+                cylinder(d = BOSS_CLR, h = LID_T + LIP_H + 2);
+            translate([0, 0, LID_T - 1.1])
+                cylinder(d1 = BOSS_CLR, d2 = BOSS_CSK, h = 1.2);
+        }
+
+        // TP4056 Charge/Full LED sight hole
+        translate([OUTER_W - WALL - 8.0, TP_Y_CENTER + 4.5, -1])
+            cylinder(d = 2.6, h = LID_T + 2);
+
+        // ESP32-S3 Status RGB LED sight hole
+        translate([ESP_X0 + 18.0, WALL + 18.0, -1])
+            cylinder(d = 2.6, h = LID_T + 2);
+
+        // Subtle engraved top wordmark (0.4 mm deep — crisp, support-free)
+        translate([OUTER_W / 2, OUTER_L * 0.56, LID_T - 0.4])
+            linear_extrude(height = 0.6)
+                text("KAZE-KATANA", size = 5.4, halign = "center", valign = "center",
+                     font = "Liberation Sans:style=Bold");
+
+        // Small port legends engraved near front edge (0.35 mm deep)
+        translate([ESP_USB1_X, 6.2, LID_T - 0.35])
+            linear_extrude(height = 0.5)
+                text("OTG", size = 2.4, halign = "center", valign = "center", font = "Liberation Sans:style=Bold");
+        translate([ESP_USB2_X, 6.2, LID_T - 0.35])
+            linear_extrude(height = 0.5)
+                text("UART", size = 2.4, halign = "center", valign = "center", font = "Liberation Sans:style=Bold");
+        translate([SW_X_CENTER, 6.2, LID_T - 0.35])
+            linear_extrude(height = 0.5)
+                text("PWR", size = 2.4, halign = "center", valign = "center", font = "Liberation Sans:style=Bold");
+    }
+}
+
+// ============================================================================
+// Ghost Internal Components (for visual fit verification in assembly mode)
+// ============================================================================
+
+module ghost_components() {
+    // 103048 LiPo Battery (10 x 30 x 48 mm)
+    color([0.75, 0.78, 0.82, 0.85])
+        translate([RIGHT_X0 + 1.0, WALL + BAT_DIV_Y + 2.2, FLOOR + 0.2])
+            cube([30.0, 48.0, 10.0]);
+
+    // ESP32-S3-DevKitC approximate envelope
+    color([0.12, 0.22, 0.35, 0.85])
+        translate([ESP_PCB_X0, WALL + 0.5, FLOOR + ESP_LEDGE_Z])
+            cube([27.94, 57.15, 1.0]);
+    color([0.75, 0.77, 0.80, 0.9])
+        translate([ESP_PCB_X0 + 5.0, WALL + 44.0, FLOOR + ESP_LEDGE_Z + 1.0])
+            cube([18.0, 18.0, 2.3]);
+
+    // TP4056 Charger board
+    color([0.1, 0.38, 0.55, 0.85])
+        translate([RIGHT_X0 + 3.0, TP_Y0 + 4.5, FLOOR + TP_STANDOFF])
+            cube([28.3, 17.4, 3.6]);
+}
+
+// ============================================================================
+// Part Selection
+// ============================================================================
+
+if (PART == "base") {
+    enclosure_base();
+} else if (PART == "lid") {
+    // Print lid upside-down so outer top face sits flat on build plate!
+    translate([OUTER_W, 0, LID_T])
+        rotate([0, 180, 0])
+            enclosure_lid();
+} else if (PART == "exploded") {
+    color("#20232a") enclosure_base();
+    ghost_components();
+    color("#2c313a") translate([0, 0, BASE_H + 14]) enclosure_lid();
+} else {
+    color("#20232a") enclosure_base();
+    color("#2c313a") translate([0, 0, BASE_H]) enclosure_lid();
+}

@@ -1,5 +1,6 @@
 #include "katana_proto.h"
 #include "katana_usb.h"
+#include "status_led.h"
 
 #include <string.h>
 #include "freertos/FreeRTOS.h"
@@ -99,6 +100,7 @@ static void on_usb_state(bool connected)
     s_editor_mode = false;
 
     if (connected) {
+        status_led_set_state(LED_STATE_READY);
         ESP_LOGI(TAG, "Katana connected; queuing Identity Request & Editor Mode enable");
         // 1. Universal Identity Request
         enqueue_sysex(IDENTITY_REQ, sizeof(IDENTITY_REQ));
@@ -108,6 +110,7 @@ static void on_usb_state(bool connected)
         enqueue_roland_cmd(0x12, editor_addr, editor_on, sizeof(editor_on));
         s_editor_mode = true;
     } else {
+        status_led_set_state(LED_STATE_WIFI_NO_USB);
         // Flush stale TX messages on disconnect
         if (s_tx_queue) {
             xQueueReset(s_tx_queue);
@@ -119,6 +122,7 @@ static void on_usb_state(bool connected)
 
 static void on_sysex_rx(const uint8_t *data, size_t len)
 {
+    status_led_flash_activity();
     // 1. Check for Universal Identity Reply:
     //    F0 7E <dev> 06 02 41 33 03 00 00 <ver_hi> <ver_lo> 00 00 F7 (15 bytes)
     if (len >= 14 && data[0] == 0xF0 && data[1] == 0x7E &&
@@ -174,8 +178,10 @@ static void katana_tx_task(void *arg)
     while (true) {
         if (xQueueReceive(s_tx_queue, &msg, portMAX_DELAY) == pdTRUE) {
             if (katana_usb_is_connected()) {
+                status_led_flash_activity();
                 esp_err_t err = katana_usb_send_sysex(msg.data, msg.len);
                 if (err != ESP_OK) {
+                    status_led_flash_error();
                     ESP_LOGW(TAG, "TX SysEx failed (%u bytes): %s", msg.len, esp_err_to_name(err));
                 }
                 vTaskDelay(pdMS_TO_TICKS(KATANA_TX_PACING_MS));

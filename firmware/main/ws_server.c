@@ -1,6 +1,7 @@
 #include "ws_server.h"
 #include "katana_proto.h"
 #include "katana_usb.h"
+#include "status_led.h"
 #include "wifi_prov.h"
 
 #include <ctype.h>
@@ -161,9 +162,11 @@ static esp_err_t http_ota_post_handler(httpd_req_t *req)
     }
 
     ESP_LOGI(TAG, "Starting Wi-Fi OTA (%d bytes) -> partition '%s'", req->content_len, update_part->label);
+    status_led_set_state(LED_STATE_OTA_UPDATING);
     esp_ota_handle_t ota_hdl = 0;
     esp_err_t err = esp_ota_begin(update_part, OTA_WITH_SEQUENTIAL_WRITES, &ota_hdl);
     if (err != ESP_OK) {
+        status_led_flash_error();
         ESP_LOGE(TAG, "esp_ota_begin failed: %s", esp_err_to_name(err));
         return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "OTA begin failed");
     }
