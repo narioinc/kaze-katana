@@ -2,6 +2,11 @@
 
 All notable changes to **Kaze-Katana (風 · 刀)** are documented in this file.
 
+## [Unreleased]
+
+### Wireless Katana Studio (`app/`)
+- **Mobile & Tablet Responsive UI:** Added full responsive breakpoints (`<= 960px` tablet, `<= 640px` phone) with wrapping connection bar (`RECONNECT`, `SYNC`, `FLASH ESP32`), 2-column utility buttons, auto-fit rotary knob grids, horizontal Cab Resonance row, scrollable `90dvh` modals, and iOS standalone PWA safe-area insets.
+
 ## [v0.2.0] - 2026-12-13
 
 ### Firmware (`ESP32-S3`, ESP-IDF v6.1.1)
