@@ -2,6 +2,11 @@
 
 All notable changes to **Kaze-Katana (風 · 刀)** are documented in this file.
 
+## [Unreleased]
+
+### CI / Automation
+- Added GitHub Actions workflow (`.github/workflows/firmware.yml`) to automatically build ESP32-S3 firmware images (`bootloader.bin`, `partition-table.bin`, `kaze_katana.bin`, and `kaze_katana_esp32s3_merged.bin`) on every push to `main` and publish GitHub Releases on `v*` tags.
+
 ## [v0.1.0] - 2026-12-13
 
 ### Firmware (`ESP32-S3`, ESP-IDF v6.1.1)
