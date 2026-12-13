@@ -250,11 +250,11 @@ def build_lid():
     # Battery hold-down pad on underside
     lid = lid.fuse(box(18.0, 26.0, 1.8, RIGHT_X0 + 6.0, WALL + BAT_DIV_Y + 12.0, BASE_H - 1.8))
 
-    # TP4056 top clamp pillars on lid underside (locks PCB in +Z)
-    tp_clamp_z = FLOOR + TP_STANDOFF + 1.15
-    tp_clamp_h = BASE_H - tp_clamp_z + 0.1
-    lid = lid.fuse(box(3.2, 2.2, tp_clamp_h, 38.2, TP_Y0 + 1.0, tp_clamp_z))
-    lid = lid.fuse(box(3.2, 2.2, tp_clamp_h, 38.2, TP_Y0 + 14.2, tp_clamp_z))
+    # TP4056 top clamp pillars (pad-free: #1 over metal USB-C shell, #2 on bare rear PCB edge)
+    tp_usb_clamp_z = FLOOR + TP_STANDOFF + 3.82
+    lid = lid.fuse(box(3.0, 4.0, BASE_H - tp_usb_clamp_z + 0.1, 61.5, TP_Y_CENTER - 2.0, tp_usb_clamp_z))
+    tp_pcb_clamp_z = FLOOR + TP_STANDOFF + 1.15
+    lid = lid.fuse(box(3.0, 1.6, BASE_H - tp_pcb_clamp_z + 0.1, 46.5, TP_Y0 + 15.6, tp_pcb_clamp_z))
 
     # Underside plunger nubs for BOOT & RST flexure push-buttons
     lid = lid.fuse(cyl(2.4, BTN_PLUNGER_H + 0.1, BTN1_X, BTN1_Y, BASE_H - BTN_PLUNGER_H))

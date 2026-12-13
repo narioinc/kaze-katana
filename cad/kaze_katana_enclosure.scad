@@ -326,11 +326,11 @@ module enclosure_lid() {
             translate([RIGHT_X0 + 6.0, WALL + BAT_DIV_Y + 12.0, -1.8])
                 cube([18.0, 26.0, 1.8]);
 
-            // TP4056 top clamp pillars on lid underside (locks PCB in +Z when lid is closed)
-            translate([38.2, TP_Y0 + 1.0, -(BASE_H - (FLOOR + TP_STANDOFF + 1.15))])
-                cube([3.2, 2.2, BASE_H - (FLOOR + TP_STANDOFF + 1.15) + 0.1]);
-            translate([38.2, TP_Y0 + 14.2, -(BASE_H - (FLOOR + TP_STANDOFF + 1.15))])
-                cube([3.2, 2.2, BASE_H - (FLOOR + TP_STANDOFF + 1.15) + 0.1]);
+            // TP4056 top clamp pillars (pad-free: #1 over metal USB-C shell, #2 on bare rear PCB edge)
+            translate([61.5, TP_Y_CENTER - 2.0, -(BASE_H - (FLOOR + TP_STANDOFF + 3.82))])
+                cube([3.0, 4.0, BASE_H - (FLOOR + TP_STANDOFF + 3.82) + 0.1]);
+            translate([46.5, TP_Y0 + 15.6, -(BASE_H - (FLOOR + TP_STANDOFF + 1.15))])
+                cube([3.0, 1.6, BASE_H - (FLOOR + TP_STANDOFF + 1.15) + 0.1]);
 
             // Underside plunger nubs for print-in-place BOOT & RST flexure buttons
             translate([BTN1_X, BTN1_Y, -BTN_PLUNGER_H])
