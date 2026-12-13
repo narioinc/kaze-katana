@@ -127,7 +127,12 @@ export const FirmwareFlasherModal: React.FC<FirmwareFlasherModalProps> = ({ onCl
 
       setProgress(100);
       setStageLabel('Resetting ESP32-S3...');
-      await loader.after('hard_reset');
+      // Clean CH343/CP2102 hard reset (ensure GPIO0/DTR is released before pulsing EN/RTS)
+      await transport.setDTR(false);
+      await transport.setRTS(true);
+      await new Promise((r) => setTimeout(r, 120));
+      await transport.setRTS(false);
+      await new Promise((r) => setTimeout(r, 150));
       await transport.disconnect();
       transport = null;
 
