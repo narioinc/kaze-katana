@@ -1,0 +1,247 @@
+import os
+import FreeCAD as App
+import Part
+
+# ============================================================================
+# Kaze-Katana Slim Enclosure — Native FreeCAD B-Rep Generator
+# Matches cad/kaze_katana_enclosure.scad (68.4 x 83.0 x 17.2 mm)
+# ============================================================================
+
+WALL        = 2.0
+FLOOR       = 1.6
+LID_T       = 1.6
+LIP_H       = 1.4
+LIP_CLEAR   = 0.25
+CORNER_R    = 3.5
+
+ESP_BAY_W   = 28.8
+ESP_BAY_L   = 65.0
+ESP_LEDGE_Z = 9.0
+DIVIDER_W   = 1.6
+RIGHT_BAY_W = 34.0
+BAT_DIV_Y   = 24.0
+
+INNER_W     = ESP_BAY_W + DIVIDER_W + RIGHT_BAY_W  # 64.4
+INNER_L     = 79.0
+INNER_H     = 14.0
+
+OUTER_W     = INNER_W + 2 * WALL                   # 68.4
+OUTER_L     = INNER_L + 2 * WALL                   # 83.0
+BASE_H      = FLOOR + INNER_H                      # 15.6
+
+BOSS_OFFSET = 4.6
+BOSS_OD     = 5.4
+BOSS_PILOT  = 2.1
+BOSS_CLR    = 2.8
+BOSS_CSK    = 5.2
+
+USBC_W      = 11.4
+USBC_H      = 6.0
+
+ESP_X0      = WALL
+DIV_X0      = WALL + ESP_BAY_W
+RIGHT_X0    = DIV_X0 + DIVIDER_W
+
+ESP_PCB_X0  = ESP_X0 + 0.43
+ESP_USB1_X  = ESP_PCB_X0 + 8.01
+ESP_USB2_X  = ESP_PCB_X0 + 19.93
+ESP_USB_Z   = FLOOR + ESP_LEDGE_Z + 1.0 + 1.6
+
+TP_Y0       = WALL + 1.0
+TP_Y_CENTER = TP_Y0 + 8.7
+TP_STANDOFF = 2.0
+TP_USB_Z    = FLOOR + TP_STANDOFF + 0.94 + 1.4
+
+SW_X_CENTER = RIGHT_X0 + 16.5
+SW_SLOT_W   = 9.0
+SW_SLOT_H   = 4.8
+SW_Z_CENTER = FLOOR + 7.2
+
+BOSS_COORDS = [
+    (RIGHT_X0 + 3.0,        BOSS_OFFSET + 0.4),
+    (OUTER_W - BOSS_OFFSET, BOSS_OFFSET + 0.4),
+    (BOSS_OFFSET,           OUTER_L - BOSS_OFFSET),
+    (OUTER_W - BOSS_OFFSET, OUTER_L - BOSS_OFFSET),
+]
+
+
+def rounded_box(w, l, h, r, x=0.0, y=0.0, z=0.0):
+    b = Part.makeBox(w, l, h, App.Vector(x, y, z))
+    v_edges = [
+        e for e in b.Edges
+        if abs(e.Vertexes[0].Point.x - e.Vertexes[1].Point.x) < 1e-4
+        and abs(e.Vertexes[0].Point.y - e.Vertexes[1].Point.y) < 1e-4
+    ]
+    return b.makeFillet(r, v_edges)
+
+
+def box(w, l, h, x, y, z):
+    return Part.makeBox(w, l, h, App.Vector(x, y, z))
+
+
+def cyl(d, h, x, y, z, axis=App.Vector(0, 0, 1)):
+    return Part.makeCylinder(d / 2.0, h, App.Vector(x, y, z), axis)
+
+
+def pill_y(cx, cz, pw, ph, depth):
+    span = pw - ph
+    c1 = cyl(ph, depth + 1.0, cx - span / 2.0, -0.5, cz, App.Vector(0, 1, 0))
+    c2 = cyl(ph, depth + 1.0, cx + span / 2.0, -0.5, cz, App.Vector(0, 1, 0))
+    mid = box(span, depth + 1.0, ph, cx - span / 2.0, -0.5, cz - ph / 2.0)
+    return c1.fuse(c2).fuse(mid)
+
+
+def pill_x(cy, cz, pw, ph, depth):
+    span = pw - ph
+    x0 = OUTER_W - depth - 0.5
+    c1 = cyl(ph, depth + 1.0, x0, cy - span / 2.0, cz, App.Vector(1, 0, 0))
+    c2 = cyl(ph, depth + 1.0, x0, cy + span / 2.0, cz, App.Vector(1, 0, 0))
+    mid = box(depth + 1.0, span, ph, x0, cy - span / 2.0, cz - ph / 2.0)
+    return c1.fuse(c2).fuse(mid)
+
+
+def build_base():
+    outer = rounded_box(OUTER_W, OUTER_L, BASE_H, CORNER_R)
+    cavity = rounded_box(INNER_W, INNER_L, INNER_H + 1.0, max(1.0, CORNER_R - WALL), WALL, WALL, FLOOR)
+    base = outer.cut(cavity)
+
+    # Internal divider wall (with wire pass-through)
+    div = box(DIVIDER_W, INNER_L + 0.2, INNER_H - LIP_H - 0.3, DIV_X0, WALL - 0.1, FLOOR - 0.1)
+    div = div.cut(box(DIVIDER_W + 1.0, 10.0, 7.0, DIV_X0 - 0.5, WALL + 14.0, FLOOR + 2.0))
+    base = base.fuse(div)
+
+    # Battery retention wall (with lead wire notch)
+    bat_div = box(RIGHT_BAY_W + 0.2, 1.6, 10.6, RIGHT_X0 - 0.1, WALL + BAT_DIV_Y, FLOOR - 0.1)
+    bat_div = bat_div.cut(box(8.0, 2.6, 8.0, RIGHT_X0 + 2.0, WALL + BAT_DIV_Y - 0.5, FLOOR + 3.0))
+    base = base.fuse(bat_div)
+
+    # ESP32-S3 stepped ledges & stops
+    for part in [
+        box(1.7, 52.0, ESP_LEDGE_Z + 0.1, ESP_X0 - 0.1, WALL + 6.0, FLOOR - 0.1),
+        box(1.7, 52.0, ESP_LEDGE_Z + 0.1, DIV_X0 - 1.6, WALL + 6.0, FLOOR - 0.1),
+        box(3.3, 4.1, ESP_LEDGE_Z + 0.1, ESP_X0 - 0.1, WALL - 0.1, FLOOR - 0.1),
+        box(3.3, 4.1, ESP_LEDGE_Z + 0.1, DIV_X0 - 3.2, WALL - 0.1, FLOOR - 0.1),
+        box(16.0, 2.0, ESP_LEDGE_Z + 2.6, ESP_X0 + 6.0, WALL + ESP_BAY_L, FLOOR - 0.1),
+        # TP4056 support rails
+        box(26.0, 2.0, TP_STANDOFF + 0.1, RIGHT_X0 + 3.0, TP_Y0 + 5.0, FLOOR - 0.1),
+        box(26.0, 2.0, TP_STANDOFF + 0.1, RIGHT_X0 + 3.0, TP_Y0 + 19.4, FLOOR - 0.1),
+        # SPDT switch retaining cradle
+        box(2.2, 5.3, 10.6, SW_X_CENTER - 10.5, WALL - 0.1, FLOOR - 0.1),
+        box(2.2, 5.3, 10.6, SW_X_CENTER + 8.3, WALL - 0.1, FLOOR - 0.1),
+    ]:
+        base = base.fuse(part)
+
+    # 4x M2.5 screw bosses
+    for bx, by in BOSS_COORDS:
+        base = base.fuse(cyl(BOSS_OD, INNER_H - 0.1, bx, by, FLOOR - 0.1))
+
+    # Cutouts
+    base = base.cut(pill_y(ESP_USB1_X, ESP_USB_Z, USBC_W, USBC_H, WALL + 1.0))
+    base = base.cut(pill_y(ESP_USB2_X, ESP_USB_Z, USBC_W, USBC_H, WALL + 1.0))
+    base = base.cut(box(SW_SLOT_W, WALL + 1.5, SW_SLOT_H, SW_X_CENTER - SW_SLOT_W / 2.0, -0.5, SW_Z_CENTER - SW_SLOT_H / 2.0))
+    base = base.cut(pill_x(TP_Y_CENTER + 4.5, TP_USB_Z, USBC_W, USBC_H, WALL + 1.5))
+
+    # Pilot holes
+    for bx, by in BOSS_COORDS:
+        base = base.cut(cyl(BOSS_PILOT, INNER_H + 1.0, bx, by, FLOOR + 2.5))
+
+    # Wi-Fi antenna rear wall relief
+    base = base.cut(box(20.0, WALL - 0.9, 7.5, ESP_X0 + 4.0, OUTER_L - WALL - 0.1, FLOOR + 6.0))
+    return base.removeSplitter()
+
+
+def build_lid():
+    lid = rounded_box(OUTER_W, OUTER_L, LID_T, CORNER_R, 0, 0, BASE_H)
+
+    # Internal alignment lip
+    lip_out = rounded_box(
+        INNER_W - 2 * LIP_CLEAR,
+        INNER_L - 2 * LIP_CLEAR,
+        LIP_H + 0.1,
+        max(0.8, CORNER_R - WALL),
+        WALL + LIP_CLEAR,
+        WALL + LIP_CLEAR,
+        BASE_H - LIP_H,
+    )
+    lip_in = rounded_box(
+        INNER_W - 2 * (LIP_CLEAR + 1.4),
+        INNER_L - 2 * (LIP_CLEAR + 1.4),
+        LIP_H + 1.0,
+        max(0.5, CORNER_R - WALL - 1.2),
+        WALL + LIP_CLEAR + 1.4,
+        WALL + LIP_CLEAR + 1.4,
+        BASE_H - LIP_H - 0.5,
+    )
+    lip = lip_out.cut(lip_in)
+    for bx, by in BOSS_COORDS:
+        lip = lip.cut(cyl(BOSS_OD + 1.0, LIP_H + 1.0, bx, by, BASE_H - LIP_H - 0.5))
+    # Notch lip above dual ESP32 USB-C ports
+    lip = lip.cut(box(ESP_USB2_X - ESP_USB1_X + USBC_W, 3.0, LIP_H + 1.0, ESP_USB1_X - USBC_W / 2.0, WALL - 0.5, BASE_H - LIP_H - 0.5))
+
+    lid = lid.fuse(lip)
+
+    # Battery hold-down pad on underside
+    lid = lid.fuse(box(18.0, 26.0, 1.8, RIGHT_X0 + 6.0, WALL + BAT_DIV_Y + 12.0, BASE_H - 1.8))
+
+    # Screw clearance + countersink holes
+    for bx, by in BOSS_COORDS:
+        lid = lid.cut(cyl(BOSS_CLR, LID_T + LIP_H + 2.0, bx, by, BASE_H - LIP_H - 1.0))
+        csk = Part.makeCone(BOSS_CLR / 2.0, BOSS_CSK / 2.0, 1.2, App.Vector(bx, by, BASE_H + LID_T - 1.1))
+        lid = lid.cut(csk)
+
+    # LED sight holes (TP4056 + ESP32)
+    lid = lid.cut(cyl(2.6, LID_T + 2.0, OUTER_W - WALL - 8.0, TP_Y_CENTER + 4.5, BASE_H - 1.0))
+    lid = lid.cut(cyl(2.6, LID_T + 2.0, ESP_X0 + 18.0, WALL + 18.0, BASE_H - 1.0))
+    return lid.removeSplitter()
+
+
+def main():
+    doc = App.newDocument("KazeKatanaEnclosure")
+
+    base_shape = build_base()
+    lid_shape = build_lid()
+
+    base_obj = doc.addObject("Part::Feature", "Base_Shell")
+    base_obj.Shape = base_shape
+
+    lid_obj = doc.addObject("Part::Feature", "Top_Lid")
+    lid_obj.Shape = lid_shape
+
+    # Reference components group (103048 battery + imported STEP boards)
+    grp = doc.addObject("App::DocumentObjectGroup", "Reference_Components")
+
+    bat_obj = doc.addObject("Part::Feature", "Battery_103048")
+    bat_obj.Shape = box(30.0, 48.0, 10.0, RIGHT_X0 + 1.0, WALL + BAT_DIV_Y + 2.2, FLOOR + 0.2)
+    grp.addObject(bat_obj)
+
+    if os.path.exists("ESP32-S3-WROOM-1.STEP"):
+        esp_s = Part.read("ESP32-S3-WROOM-1.STEP")
+        # Align PCB (XMin=-4.97, YMin=-37.89, ZMin_pcb=-1.01) onto left bay ledges
+        esp_s.translate(App.Vector(ESP_PCB_X0 - (-4.97), WALL + 0.2 - (-37.89), FLOOR + ESP_LEDGE_Z - (-1.01)))
+        esp_obj = doc.addObject("Part::Feature", "ESP32_S3_DevKitC")
+        esp_obj.Shape = esp_s
+        grp.addObject(esp_obj)
+
+    if os.path.exists("tp4056.stp"):
+        tp_s = Part.read("tp4056.stp")
+        # Rotate TP4056 from XZ plane to XY plane (USB port facing +X right wall)
+        tp_s.rotate(App.Vector(0, 0, 0), App.Vector(1, 0, 0), 90)
+        bb = tp_s.BoundBox
+        tp_s.translate(App.Vector(OUTER_W - WALL - 0.2 - bb.XMax, TP_Y0 + 4.5 - bb.YMin, FLOOR + TP_STANDOFF - bb.ZMin))
+        tp_obj = doc.addObject("Part::Feature", "TP4056_Charger")
+        tp_obj.Shape = tp_s
+        grp.addObject(tp_obj)
+
+    doc.recompute()
+
+    os.makedirs("cad", exist_ok=True)
+    doc.saveAs("cad/kaze_katana_enclosure.FCStd")
+    base_shape.exportStep("cad/kaze_katana_base.step")
+    lid_shape.exportStep("cad/kaze_katana_lid.step")
+
+    print(f"OK Base solid={base_shape.isValid()} vol={base_shape.Volume:.1f} mm3")
+    print(f"OK Lid  solid={lid_shape.isValid()} vol={lid_shape.Volume:.1f} mm3")
+    print("Saved cad/kaze_katana_enclosure.FCStd, cad/kaze_katana_base.step, cad/kaze_katana_lid.step")
+
+
+main()
