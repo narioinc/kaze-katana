@@ -20,14 +20,14 @@ ESP_BAY_L   = 65.0
 ESP_LEDGE_Z = 9.0
 DIVIDER_W   = 1.6
 RIGHT_BAY_W = 34.0
-BAT_DIV_Y   = 30.0
+BAT_DIV_Y   = 28.05
 
 INNER_W     = ESP_BAY_W + DIVIDER_W + RIGHT_BAY_W  # 64.4
-INNER_L     = 85.0
+INNER_L     = 83.0
 INNER_H     = 14.0
 
 OUTER_W     = INNER_W + 2 * WALL                   # 68.4
-OUTER_L     = INNER_L + 2 * WALL                   # 89.0
+OUTER_L     = INNER_L + 2 * WALL                   # 87.0
 BASE_H      = FLOOR + INNER_H                      # 15.6
 
 BOSS_OFFSET = 4.6
@@ -170,9 +170,9 @@ def build_base():
     div = box(DIVIDER_W, INNER_L + 0.2, INNER_H - LIP_H - 0.3, DIV_X0, WALL - 0.1, FLOOR - 0.1)
     base = base.fuse(div)
 
-    # Battery retention wall (with lead wire notch)
+    # Unified TP4056 rear stop + Battery front retention wall (wire slot above TP4056 PCB)
     bat_div = box(RIGHT_BAY_W + 0.2, 1.6, 10.6, RIGHT_X0 - 0.1, WALL + BAT_DIV_Y, FLOOR - 0.1)
-    bat_div = bat_div.cut(box(8.0, 2.6, 8.0, RIGHT_X0 + 2.0, WALL + BAT_DIV_Y - 0.5, FLOOR + 3.0))
+    bat_div = bat_div.cut(box(8.0, 2.6, 6.2, RIGHT_X0 + 2.0, WALL + BAT_DIV_Y - 0.5, FLOOR + 4.8))
     base = base.fuse(bat_div)
 
     # ESP32-S3 stepped ledges & stops
@@ -182,11 +182,10 @@ def build_base():
         box(3.3, 4.1, ESP_LEDGE_Z + 0.1, ESP_X0 - 0.1, WALL - 0.1, FLOOR - 0.1),
         box(3.3, 4.1, ESP_LEDGE_Z + 0.1, DIV_X0 - 3.2, WALL - 0.1, FLOOR - 0.1),
         box(16.0, 2.0, ESP_LEDGE_Z + 2.6, ESP_X0 + 6.0, WALL + ESP_BAY_L, FLOOR - 0.1),
-        # TP4056 3-axis snug cradle (bottom ledges, ±Y retaining lips, -X USB thrust backstop)
+        # TP4056 3-axis snug cradle (bottom ledges, front -Y lip, -X USB thrust backstop; rear +Y retained by unified wall)
         box(28.0, 2.2, TP_STANDOFF + 0.1, 36.8, TP_Y0, FLOOR - 0.1),
-        box(28.0, 2.2, TP_STANDOFF + 0.1, 36.8, TP_Y0 + 15.2, FLOOR - 0.1),
+        box(28.0, 2.4, TP_STANDOFF + 0.1, 36.8, TP_Y0 + 15.2, FLOOR - 0.1),
         box(27.5, 1.5, TP_STANDOFF + 1.9, 36.8, TP_Y0 - 1.65, FLOOR - 0.1),
-        box(27.5, 1.5, TP_STANDOFF + 1.9, 36.8, TP_Y0 + 17.55, FLOOR - 0.1),
         box(1.95, 8.4, TP_STANDOFF + 2.3, 34.8, TP_Y0 + 4.5, FLOOR - 0.1),
     ]:
         base = base.fuse(part)

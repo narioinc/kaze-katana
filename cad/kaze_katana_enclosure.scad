@@ -37,15 +37,15 @@ DIVIDER_W   = 1.6;    // Internal wall between ESP32 and Battery/Charger bay
 RIGHT_BAY_W = 34.0;   // 31.2 battery pocket + margin, and 17.8 TP4056 + 4.8 SPDT
 BAT_W       = 31.2;   // 30.0 + 1.2 clearance
 BAT_L       = 50.0;   // 48.0 + 2.0 lead/wire clearance
-BAT_DIV_Y   = 30.0;   // Divider Y between front SPDT/TP4056 zone and rear battery
+BAT_DIV_Y   = 28.05;  // Unified wall: front face (WALL+28.05=30.05) retains TP4056, rear face retains 103048 battery
 
 // Inner & Outer Envelope
 INNER_W     = ESP_BAY_W + DIVIDER_W + RIGHT_BAY_W; // 64.4 mm
-INNER_L     = 85.0;                                // 30.0 front + 1.6 div + 48.0 bat + 5.4 rear boss clearance
+INNER_L     = 83.0;                                // 28.05 front + 1.6 div + 48.0 bat + 5.35 rear boss clearance
 INNER_H     = 14.0;                                // Clears 13.33 mm ESP32 + 0.67 mm margin
 
 OUTER_W     = INNER_W + 2 * WALL;                  // 68.4 mm
-OUTER_L     = INNER_L + 2 * WALL;                  // 89.0 mm
+OUTER_L     = INNER_L + 2 * WALL;                  // 87.0 mm
 BASE_H      = FLOOR + INNER_H;                     // 15.6 mm
 TOTAL_H     = BASE_H + LID_T;                      // 17.2 mm
 
@@ -205,13 +205,13 @@ module enclosure_base() {
             translate([DIV_X0, WALL - 0.1, FLOOR - 0.1])
                 cube([DIVIDER_W, INNER_L + 0.2, INNER_H - LIP_H - 0.3]);
 
-            // Battery retention wall separating front TP4056 zone (Y < 24) and rear 103048 battery
+            // Unified TP4056 rear stop + 103048 Battery front retaining wall (Y = 30.05..31.65)
             difference() {
                 translate([RIGHT_X0 - 0.1, WALL + BAT_DIV_Y, FLOOR - 0.1])
                     cube([RIGHT_BAY_W + 0.2, 1.6, 10.6]);
-                // Battery lead wire slot
-                translate([RIGHT_X0 + 2.0, WALL + BAT_DIV_Y - 0.5, FLOOR + 3.0])
-                    cube([8.0, 2.6, 8.0]);
+                // Battery lead wire slot above TP4056 PCB height
+                translate([RIGHT_X0 + 2.0, WALL + BAT_DIV_Y - 0.5, FLOOR + 4.8])
+                    cube([8.0, 2.6, 6.2]);
             }
 
             // ESP32-S3 stepped PCB support ledges (at Z = FLOOR + ESP_LEDGE_Z)
@@ -229,16 +229,14 @@ module enclosure_base() {
             translate([ESP_X0 + 6.0, WALL + ESP_BAY_L, FLOOR - 0.1])
                 cube([16.0, 2.0, ESP_LEDGE_Z + 2.6]);
 
-            // TP4056 3-axis snug cradle (PCB: X=36.9..65.2, Y=TP_Y0..TP_Y0+17.4, Z_top=FLOOR+TP_STANDOFF+0.94)
+            // TP4056 3-axis snug cradle (PCB: X=36.9..65.2, Y=TP_Y0..TP_Y0+17.4)
             // Bottom support ledges (center open for solder joints)
             translate([36.8, TP_Y0, FLOOR - 0.1])
                 cube([28.0, 2.2, TP_STANDOFF + 0.1]);
             translate([36.8, TP_Y0 + 15.2, FLOOR - 0.1])
-                cube([28.0, 2.2, TP_STANDOFF + 0.1]);
-            // Front & rear lateral retaining lips (±0.15 mm snug fit around 17.4 mm PCB)
+                cube([28.0, 2.4, TP_STANDOFF + 0.1]);
+            // Front lateral retaining lip (-Y; rear +Y is retained cleanly by the unified battery wall!)
             translate([36.8, TP_Y0 - 1.65, FLOOR - 0.1])
-                cube([27.5, 1.5, TP_STANDOFF + 1.9]);
-            translate([36.8, TP_Y0 + 17.55, FLOOR - 0.1])
                 cube([27.5, 1.5, TP_STANDOFF + 1.9]);
             // Rear USB-C thrust backstop (absorbs plug insertion force, clears corner solder pads)
             translate([34.8, TP_Y0 + 4.5, FLOOR - 0.1])
