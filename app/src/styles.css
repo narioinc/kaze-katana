@@ -1116,6 +1116,33 @@ body,
   word-break: break-all;
 }
 
+/* Utility Action Strip & Extras */
+.utility-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.utility-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sneaky-select {
+  margin-top: 8px;
+  width: 100%;
+}
+
+.save-slot-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
 @media (max-width: 900px) {
   .channel-bar {
     grid-template-columns: repeat(3, 1fr);

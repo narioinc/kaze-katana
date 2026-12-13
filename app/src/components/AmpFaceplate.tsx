@@ -1,5 +1,5 @@
 import React from 'react';
-import { ADDR, AMP_VOICES, CAB_RESONANCES } from '../katana/params';
+import { ADDR, AMP_VOICES, CAB_RESONANCES, SNEAKY_AMPS } from '../katana/params';
 import { KatanaHook } from '../katana/useKatana';
 import { RotaryKnob } from './RotaryKnob';
 
@@ -73,6 +73,23 @@ export const AmpFaceplate: React.FC<AmpFaceplateProps> = ({ katana }) => {
             BRIGHT
           </button>
         </div>
+        <select
+          className="hw-select compact sneaky-select"
+          value={SNEAKY_AMPS.some((s) => s.id === ampType) ? ampType : ''}
+          onChange={(e) => {
+            if (e.target.value !== '') {
+              katana.setByte(ADDR.AMP_TYPE, Number(e.target.value));
+            }
+          }}
+          title="Hidden GT-100 Sneaky Amp models"
+        >
+          <option value="">Sneaky Amps…</option>
+          {SNEAKY_AMPS.map((amp) => (
+            <option key={amp.id} value={amp.id}>
+              ★ {amp.name}
+            </option>
+          ))}
+        </select>
       </div>
 
       <div className="faceplate-divider" />

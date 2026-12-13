@@ -5,8 +5,12 @@ idf_component_register(
         "ws_server.c"
         "katana_usb.c"
         "katana_proto.c"
+        "udp_disc.c"
+        "footswitch.c"
     INCLUDE_DIRS
         "."
+    EMBED_FILES
+        "studio.html.gz"
     REQUIRES
         nvs_flash
         esp_wifi
@@ -15,6 +19,7 @@ idf_component_register(
         esp_http_server
         esp_driver_gpio
         esp_timer
+        app_update
         usb
         mdns
 )

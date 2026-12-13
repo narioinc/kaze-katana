@@ -5,12 +5,13 @@ import {
   COLOR_SLOTS,
   DELAY_TYPES,
   MOD_FX_TYPES,
+  PEDAL_FX_TYPES,
   REVERB_TYPES,
 } from '../katana/params';
 import { KatanaHook } from '../katana/useKatana';
 import { buildFullSignalOrder, ChainEditorModal, CORE_CHAINS } from './ChainEditorModal';
 
-export type EffectBlockId = 'boost' | 'mod' | 'fx' | 'delay' | 'reverb' | 'eq' | 'ns';
+export type EffectBlockId = 'pedal_fx' | 'boost' | 'mod' | 'fx' | 'sr' | 'delay' | 'reverb' | 'eq' | 'ns';
 
 interface SignalChainProps {
   katana: KatanaHook;
@@ -28,6 +29,12 @@ interface BlockConfig {
 }
 
 const BLOCK_MAP: Record<EffectBlockId, BlockConfig> = {
+  pedal_fx: {
+    id: 'pedal_fx',
+    label: 'PEDAL FX',
+    swAddr: ADDR.PEDAL_FX_SW,
+    subtitle: (k) => PEDAL_FX_TYPES[k.getByte(ADDR.PEDAL_FX_TYPE, 0)] ?? 'Wah',
+  },
   boost: {
     id: 'boost',
     label: 'BOOSTER',
@@ -73,6 +80,12 @@ const BLOCK_MAP: Record<EffectBlockId, BlockConfig> = {
     label: 'EQ',
     swAddr: ADDR.EQ_SW,
     subtitle: (k) => (k.getByte(ADDR.EQ_TYPE, 0) === 0 ? 'Parametric' : '10-Band GEQ'),
+  },
+  sr: {
+    id: 'sr',
+    label: 'S/R',
+    swAddr: ADDR.SR_SW,
+    subtitle: (k) => (k.getByte(ADDR.SR_MODE, 0) === 0 ? 'Series' : 'Parallel'),
   },
   ns: {
     id: 'ns',

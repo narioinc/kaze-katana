@@ -1,5 +1,6 @@
 #pragma once
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include "esp_err.h"
@@ -9,10 +10,11 @@ extern "C" {
 #endif
 
 /**
- * @brief Start HTTP server with tiny Wi-Fi config page ("/", "/wifi")
- *        and binary WebSocket endpoint ("/ws").
+ * @brief Start HTTP server with self-hosted Wireless Katana Studio ("/" in STA mode),
+ *        Wi-Fi setup page ("/setup", "/wifi", and "/" in AP mode),
+ *        wireless OTA updater ("POST /ota"), and binary WebSocket endpoint ("/ws").
  */
-esp_err_t ws_server_start(void);
+esp_err_t ws_server_start(bool ap_setup_mode);
 
 /**
  * @brief Thread-safe broadcast of a binary WebSocket frame to all connected clients.

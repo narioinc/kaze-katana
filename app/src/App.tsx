@@ -1,18 +1,57 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ADDR, CHANNELS } from './katana/params';
+import { exportCurrentPatchTSL, importPatchTSL } from './katana/tsl';
 import { useKatana } from './katana/useKatana';
 import { AmpFaceplate } from './components/AmpFaceplate';
 import { EffectBlockId, SignalChain } from './components/SignalChain';
 import { EffectInspector } from './components/EffectInspector';
 import { FirmwareFlasherModal } from './components/FirmwareFlasherModal';
+import { GlobalSettingsModal, SavePatchModal } from './components/GlobalSettingsModal';
 
 export const App: React.FC = () => {
   const katana = useKatana();
   const [selectedBlock, setSelectedBlock] = useState<EffectBlockId>('reverb');
   const [showFlasher, setShowFlasher] = useState(false);
+  const [showSave, setShowSave] = useState(false);
+  const [showGlobal, setShowGlobal] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
   const [hostInput, setHostInput] = useState(katana.host);
   const [editingName, setEditingName] = useState(false);
   const [nameDraft, setNameDraft] = useState('');
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const showToast = (msg: string) => {
+    setToast(msg);
+    window.setTimeout(() => setToast(null), 3000);
+  };
+
+  const handleExportTSL = () => {
+    const json = exportCurrentPatchTSL(katana);
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${katana.getPatchName().trim().replace(/\s+/g, '_') || 'katana_patch'}.tsl`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('Exported patch as .tsl');
+  };
+
+  const handleImportTSL = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const res = importPatchTSL(String(reader.result || ''), katana);
+        showToast(`Loaded "${res.name}" (${res.appliedCount} params)`);
+      } catch (err) {
+        showToast(`Import failed: ${err instanceof Error ? err.message : 'invalid file'}`);
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  };
 
   const activeChannel = katana.get2x7(ADDR.PATCH_SEL, 4);
   const patchName = katana.getPatchName();
@@ -128,6 +167,34 @@ export const App: React.FC = () => {
       </header>
 
       {katana.lastError && <div className="error-strip">{katana.lastError}</div>}
+      {toast && <div className="flash-success-box">{toast}</div>}
+
+      {/* Utility Action Strip */}
+      <div className="utility-bar">
+        <div className="utility-group">
+          <button type="button" className="rack-btn primary" onClick={() => setShowSave(true)}>
+            SAVE TO CH
+          </button>
+          <button type="button" className="rack-btn" onClick={() => fileInputRef.current?.click()}>
+            IMPORT .TSL
+          </button>
+          <button type="button" className="rack-btn" onClick={handleExportTSL}>
+            EXPORT .TSL
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".tsl,.json"
+            style={{ display: 'none' }}
+            onChange={handleImportTSL}
+          />
+        </div>
+        <div className="utility-group">
+          <button type="button" className="rack-btn" onClick={() => setShowGlobal(true)}>
+            GLOBAL EQ &amp; AIR FEEL
+          </button>
+        </div>
+      </div>
 
       {/* Channel Bank Strip */}
       <nav className="channel-bar" aria-label="Amp Channels">
@@ -151,7 +218,9 @@ export const App: React.FC = () => {
         <EffectInspector katana={katana} block={selectedBlock} />
       </main>
 
-      {showFlasher && <FirmwareFlasherModal onClose={() => setShowFlasher(false)} />}
+      {showFlasher && <FirmwareFlasherModal host={katana.host} onClose={() => setShowFlasher(false)} />}
+      {showSave && <SavePatchModal katana={katana} onClose={() => setShowSave(false)} />}
+      {showGlobal && <GlobalSettingsModal katana={katana} onClose={() => setShowGlobal(false)} />}
     </div>
   );
 };

@@ -32,10 +32,17 @@ export interface KatanaHook {
 
 const STORAGE_HOST_KEY = 'katana_bridge_host';
 
+function defaultBridgeHost(): string {
+  const saved = localStorage.getItem(STORAGE_HOST_KEY);
+  if (saved) return saved;
+  if (typeof window !== 'undefined' && window.location.hostname && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
+    return window.location.host;
+  }
+  return 'kaze-katana.local';
+}
+
 export function useKatana(): KatanaHook {
-  const [host, setHostState] = useState<string>(
-    () => localStorage.getItem(STORAGE_HOST_KEY) || 'kaze-katana.local'
-  );
+  const [host, setHostState] = useState<string>(defaultBridgeHost);
   const [connState, setConnState] = useState<ConnectionState>('disconnected');
   const [status, setStatus] = useState<KatanaStatus>({
     usbConnected: false,

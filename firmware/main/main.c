@@ -3,7 +3,9 @@
 #include "esp_netif.h"
 #include "nvs_flash.h"
 
+#include "footswitch.h"
 #include "katana_proto.h"
+#include "udp_disc.h"
 #include "wifi_prov.h"
 #include "ws_server.h"
 
@@ -23,9 +25,14 @@ void app_main(void)
 
     wifi_prov_mode_t mode = WIFI_PROV_MODE_AP;
     ESP_ERROR_CHECK(wifi_prov_init(&mode));
-    ESP_ERROR_CHECK(ws_server_start());
+    ESP_ERROR_CHECK(ws_server_start(mode == WIFI_PROV_MODE_AP));
     ESP_ERROR_CHECK(katana_proto_init(ws_server_broadcast_binary));
 
+    if (mode == WIFI_PROV_MODE_STA) {
+        udp_disc_start();
+    }
+    footswitch_init();
+
     ESP_LOGI(TAG, "Kaze-Katana Bridge ready (Wi-Fi mode: %s)",
-             mode == WIFI_PROV_MODE_STA ? "STA" : "AP Setup");
+             mode == WIFI_PROV_MODE_STA ? "STA + Self-Hosted Studio" : "AP Setup");
 }

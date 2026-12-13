@@ -4,10 +4,13 @@ firmware/managed_components/
 firmware/sdkconfig
 firmware/sdkconfig.old
 
-# Node / Vite app
+# Node / Vite app & Mobile
 app/node_modules/
 app/dist/
+app/dist-embedded/
 app/.vite/
+mobile/node_modules/
+mobile/.expo/
 
 # Python
 __pycache__/

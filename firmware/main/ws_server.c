@@ -8,25 +8,33 @@
 #include <string.h>
 #include "esp_http_server.h"
 #include "esp_log.h"
+#include "esp_ota_ops.h"
+#include "esp_system.h"
+#include "esp_timer.h"
 
 #define TAG "ws_server"
 
 #define MAX_WS_CLIENTS 6
 #define MAX_WS_RX_LEN  (KATANA_MAX_SYSEX_LEN + 8)
 
-static httpd_handle_t s_httpd = NULL;
+extern const uint8_t studio_html_gz_start[] asm("_binary_studio_html_gz_start");
+extern const uint8_t studio_html_gz_end[]   asm("_binary_studio_html_gz_end");
 
-// Tiny embedded Wi-Fi setup page (~650 bytes)
+static httpd_handle_t s_httpd = NULL;
+static bool s_ap_mode = false;
+
+// Tiny embedded Wi-Fi setup page (~680 bytes)
 static const char WIFI_HTML[] =
     "<!DOCTYPE html><html><head><meta name=viewport content='width=device-width,initial-scale=1'>"
-    "<title>Kaze-Katana Wi-Fi Setup</title><style>body{font-family:sans-serif;max-width:340px;margin:40px auto;padding:0 16px}"
-    "input,button{width:100%;padding:10px;margin:8px 0;box-sizing:border-box;font-size:16px}"
-    "button{background:#222;color:#fff;border:0;border-radius:4px}</style></head><body>"
+    "<title>Kaze-Katana Wi-Fi Setup</title><style>body{font-family:sans-serif;max-width:340px;margin:40px auto;padding:0 16px;background:#111316;color:#e7e9ee}"
+    "input,button{width:100%;padding:10px;margin:8px 0;box-sizing:border-box;font-size:16px;border-radius:4px}"
+    "input{background:#181a1f;color:#fff;border:1px solid #3a404b}"
+    "button{background:#e59922;color:#111;font-weight:700;border:0}</style></head><body>"
     "<h2>Kaze-Katana Wi-Fi</h2><form method=POST action=/wifi>"
     "<input name=ssid placeholder='Wi-Fi SSID' required maxlength=32>"
     "<input name=pass type=password placeholder='Password' maxlength=64>"
     "<button type=submit>Save &amp; Connect</button></form>"
-    "<p style='color:#666;font-size:13px'>WS endpoint: <code>/ws</code> (binary)</p></body></html>";
+    "<p style='color:#8b93a0;font-size:13px'>Studio: <code>http://kaze-katana.local</code> · WS: <code>/ws</code></p></body></html>";
 
 static int hex_val(char c)
 {
@@ -75,10 +83,33 @@ static bool extract_form_field(const char *body, const char *key, char *out, siz
     return false;
 }
 
-static esp_err_t http_root_get_handler(httpd_req_t *req)
+static const char PWA_MANIFEST[] =
+    "{\"name\":\"Kaze-Katana — Wireless Katana Studio\",\"short_name\":\"Kaze-Katana\","
+    "\"start_url\":\"/\",\"display\":\"standalone\",\"background_color\":\"#111316\","
+    "\"theme_color\":\"#111316\"}";
+
+static esp_err_t http_manifest_get_handler(httpd_req_t *req)
+{
+    httpd_resp_set_type(req, "application/manifest+json");
+    return httpd_resp_send(req, PWA_MANIFEST, HTTPD_RESP_USE_STRLEN);
+}
+
+static esp_err_t http_setup_get_handler(httpd_req_t *req)
 {
     httpd_resp_set_type(req, "text/html");
     return httpd_resp_send(req, WIFI_HTML, HTTPD_RESP_USE_STRLEN);
+}
+
+static esp_err_t http_root_get_handler(httpd_req_t *req)
+{
+    if (s_ap_mode) {
+        return http_setup_get_handler(req);
+    }
+    size_t gz_len = (size_t)(studio_html_gz_end - studio_html_gz_start);
+    httpd_resp_set_type(req, "text/html");
+    httpd_resp_set_hdr(req, "Content-Encoding", "gzip");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-cache");
+    return httpd_resp_send(req, (const char *)studio_html_gz_start, gz_len);
 }
 
 static esp_err_t http_wifi_post_handler(httpd_req_t *req)
@@ -107,6 +138,82 @@ static esp_err_t http_wifi_post_handler(httpd_req_t *req)
     return ESP_OK;
 }
 
+static void ota_reboot_cb(void *arg)
+{
+    esp_restart();
+}
+
+static esp_err_t http_ota_options_handler(httpd_req_t *req)
+{
+    httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
+    httpd_resp_set_hdr(req, "Access-Control-Allow-Methods", "POST, OPTIONS");
+    httpd_resp_set_hdr(req, "Access-Control-Allow-Headers", "Content-Type");
+    return httpd_resp_send(req, NULL, 0);
+}
+
+static esp_err_t http_ota_post_handler(httpd_req_t *req)
+{
+    httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
+
+    const esp_partition_t *update_part = esp_ota_get_next_update_partition(NULL);
+    if (!update_part) {
+        return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "No OTA partition");
+    }
+
+    ESP_LOGI(TAG, "Starting Wi-Fi OTA (%d bytes) -> partition '%s'", req->content_len, update_part->label);
+    esp_ota_handle_t ota_hdl = 0;
+    esp_err_t err = esp_ota_begin(update_part, OTA_WITH_SEQUENTIAL_WRITES, &ota_hdl);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "esp_ota_begin failed: %s", esp_err_to_name(err));
+        return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "OTA begin failed");
+    }
+
+    uint8_t *buf = malloc(4096);
+    if (!buf) {
+        esp_ota_abort(ota_hdl);
+        return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Out of memory");
+    }
+
+    int remaining = req->content_len;
+    while (remaining > 0) {
+        int to_read = remaining > 4096 ? 4096 : remaining;
+        int recv_len = httpd_req_recv(req, (char *)buf, to_read);
+        if (recv_len <= 0) {
+            if (recv_len == HTTPD_SOCK_ERR_TIMEOUT) continue;
+            free(buf);
+            esp_ota_abort(ota_hdl);
+            return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "OTA stream error");
+        }
+        err = esp_ota_write(ota_hdl, buf, recv_len);
+        if (err != ESP_OK) {
+            free(buf);
+            esp_ota_abort(ota_hdl);
+            return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "OTA write failed");
+        }
+        remaining -= recv_len;
+    }
+    free(buf);
+
+    err = esp_ota_end(ota_hdl);
+    if (err != ESP_OK || esp_ota_set_boot_partition(update_part) != ESP_OK) {
+        ESP_LOGE(TAG, "OTA finalize failed: %s", esp_err_to_name(err));
+        return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Invalid firmware image");
+    }
+
+    ESP_LOGI(TAG, "Wi-Fi OTA complete! Rebooting in 1s...");
+    httpd_resp_set_type(req, "text/plain");
+    httpd_resp_sendstr(req, "OTA OK! Rebooting...\n");
+
+    const esp_timer_create_args_t targs = { .callback = ota_reboot_cb, .name = "ota_reboot" };
+    esp_timer_handle_t timer = NULL;
+    if (esp_timer_create(&targs, &timer) == ESP_OK) {
+        esp_timer_start_once(timer, 1000 * 1000);
+    } else {
+        esp_restart();
+    }
+    return ESP_OK;
+}
+
 static esp_err_t send_ws_binary(httpd_req_t *req, const uint8_t *data, size_t len)
 {
     httpd_ws_frame_t pkt = {
@@ -121,10 +228,6 @@ static esp_err_t ws_handler(httpd_req_t *req)
 {
     if (req->method == HTTP_GET) {
         ESP_LOGI(TAG, "WS client connected (fd=%d)", httpd_req_to_sockfd(req));
-        // Send immediate status frame on connect
-        uint8_t status[4];
-        katana_proto_build_status_frame(status);
-        ws_server_broadcast_binary(status, sizeof(status));
         return ESP_OK;
     }
 
@@ -137,7 +240,6 @@ static esp_err_t ws_handler(httpd_req_t *req)
         return ESP_OK;
     }
     if (ws_pkt.len > MAX_WS_RX_LEN) {
-        ESP_LOGW(TAG, "WS frame too large (%u bytes)", (unsigned)ws_pkt.len);
         uint8_t err_frame[2] = {WS_OP_ERROR, KATANA_ERR_BAD_FRAME};
         send_ws_binary(req, err_frame, sizeof(err_frame));
         return ESP_ERR_INVALID_SIZE;
@@ -211,10 +313,12 @@ void ws_server_broadcast_binary(const uint8_t *data, size_t len)
     }
 }
 
-esp_err_t ws_server_start(void)
+esp_err_t ws_server_start(bool ap_setup_mode)
 {
+    s_ap_mode = ap_setup_mode;
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
     config.max_open_sockets = MAX_WS_CLIENTS;
+    config.max_uri_handlers = 8;
     config.lru_purge_enable = true;
 
     esp_err_t err = httpd_start(&s_httpd, &config);
@@ -223,27 +327,19 @@ esp_err_t ws_server_start(void)
         return err;
     }
 
-    const httpd_uri_t uri_root = {
-        .uri = "/",
-        .method = HTTP_GET,
-        .handler = http_root_get_handler,
+    const httpd_uri_t uris[] = {
+        { .uri = "/",                     .method = HTTP_GET,     .handler = http_root_get_handler },
+        { .uri = "/manifest.webmanifest", .method = HTTP_GET,     .handler = http_manifest_get_handler },
+        { .uri = "/setup",                .method = HTTP_GET,     .handler = http_setup_get_handler },
+        { .uri = "/wifi",  .method = HTTP_POST,    .handler = http_wifi_post_handler },
+        { .uri = "/ota",   .method = HTTP_OPTIONS, .handler = http_ota_options_handler },
+        { .uri = "/ota",   .method = HTTP_POST,    .handler = http_ota_post_handler },
+        { .uri = "/ws",    .method = HTTP_GET,     .handler = ws_handler, .is_websocket = true },
     };
-    const httpd_uri_t uri_wifi = {
-        .uri = "/wifi",
-        .method = HTTP_POST,
-        .handler = http_wifi_post_handler,
-    };
-    const httpd_uri_t uri_ws = {
-        .uri = "/ws",
-        .method = HTTP_GET,
-        .handler = ws_handler,
-        .is_websocket = true,
-    };
+    for (size_t i = 0; i < sizeof(uris) / sizeof(uris[0]); i++) {
+        httpd_register_uri_handler(s_httpd, &uris[i]);
+    }
 
-    httpd_register_uri_handler(s_httpd, &uri_root);
-    httpd_register_uri_handler(s_httpd, &uri_wifi);
-    httpd_register_uri_handler(s_httpd, &uri_ws);
-
-    ESP_LOGI(TAG, "HTTP + Binary WebSocket server started on port 80 (/ws)");
+    ESP_LOGI(TAG, "HTTP Studio + Wi-Fi OTA (/ota) + Binary WS (/ws) started on port 80");
     return ESP_OK;
 }

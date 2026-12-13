@@ -1,12 +1,15 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import {
   ADDR,
   BOOSTER_TYPES,
   COLOR_SLOTS,
+  DEEP_FX_PARAMS,
   DELAY_TYPES,
   GEQ_BANDS,
   MOD_FX_TYPES,
+  PEDAL_FX_TYPES,
   REVERB_TYPES,
+  WAH_MODELS,
 } from '../katana/params';
 import { KatanaHook } from '../katana/useKatana';
 import { RotaryKnob } from './RotaryKnob';
@@ -18,6 +21,17 @@ interface EffectInspectorProps {
 }
 
 export const EffectInspector: React.FC<EffectInspectorProps> = ({ katana, block }) => {
+  // Auto-query deep MOD (FX1) or FX (FX2) parameter blocks when selected
+  useEffect(() => {
+    if (block === 'mod') {
+      katana.queryBlock(0x60000100, 0x60);
+      window.setTimeout(() => katana.queryBlock(0x60000200, 0x60), 60);
+    } else if (block === 'fx') {
+      katana.queryBlock(0x60000300, 0x60);
+      window.setTimeout(() => katana.queryBlock(0x60000400, 0x60), 60);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [block]);
   const renderHeader = (
     title: string,
     swAddr: number,
@@ -142,6 +156,24 @@ export const EffectInspector: React.FC<EffectInspectorProps> = ({ katana, block 
           <RotaryKnob label="DIRECT MIX" value={katana.getByte(ADDR.DLY_DIRECT, 100)} min={0} max={100} accent={accent} onChange={(v) => katana.setByte(ADDR.DLY_DIRECT, v)} />
           <RotaryKnob label="MOD RATE" value={katana.getByte(ADDR.DLY_MOD_RATE, 40)} min={0} max={100} accent={accent} onChange={(v) => katana.setByte(ADDR.DLY_MOD_RATE, v)} />
           <RotaryKnob label="MOD DEPTH" value={katana.getByte(ADDR.DLY_MOD_DEPTH, 55)} min={0} max={100} accent={accent} onChange={(v) => katana.setByte(ADDR.DLY_MOD_DEPTH, v)} />
+          <div className="inspector-subpanel">
+            <button
+              type="button"
+              className="rack-btn primary"
+              onClick={() => katana.setByte(ADDR.TAP_DELAY1, 1)}
+              title="Tap tempo for Delay 1"
+            >
+              TAP DLY 1
+            </button>
+            <button
+              type="button"
+              className="rack-btn"
+              onClick={() => katana.setByte(ADDR.TAP_DELAY2, 1)}
+              title="Tap tempo for Delay 2"
+            >
+              TAP DLY 2
+            </button>
+          </div>
         </div>
       </section>
     );
@@ -152,17 +184,106 @@ export const EffectInspector: React.FC<EffectInspectorProps> = ({ katana, block 
     const swAddr = isMod ? ADDR.MOD_SW : ADDR.FX_SW;
     const typeAddr = isMod ? ADDR.MOD_TYPE : ADDR.FX_TYPE;
     const colorAddr = isMod ? ADDR.SEL_MOD : ADDR.SEL_FX;
+    const fxType = katana.getByte(typeAddr, isMod ? 29 : 21);
+    const colorIdx = katana.getByte(colorAddr, 0);
+    const accent = COLOR_SLOTS[colorIdx]?.hex ?? '#e59922';
+    const offsetDelta = isMod ? 0 : 0x200;
+    const deepKnobs = DEEP_FX_PARAMS[fxType];
+
     return (
       <section className="inspector-deck">
         {renderHeader(isMod ? 'MODULATION (FX1)' : 'FX (FX2)', swAddr, colorAddr, {
-          value: katana.getByte(typeAddr, isMod ? 29 : 21),
+          value: fxType,
           options: MOD_FX_TYPES,
           onChange: (v) => katana.setByte(typeAddr, v),
         })}
-        <div className="inspector-body note-body">
-          <p className="hardware-note">
-            Select any of the 40 Katana MkII {isMod ? 'MOD' : 'FX'} models above, toggle bypass, or switch Green/Red/Yellow color slots in the signal chain.
-          </p>
+        <div className="inspector-body">
+          {deepKnobs ? (
+            deepKnobs.map((k) => {
+              const addr = (k.fx1Addr + offsetDelta) >>> 0;
+              const ofs = k.offset ?? 0;
+              const rawVal = k.is2x7 ? katana.get2x7(addr, k.min) : katana.getByte(addr, ofs);
+              const val = rawVal - ofs;
+              return (
+                <RotaryKnob
+                  key={k.label}
+                  label={k.label}
+                  value={val}
+                  min={k.min}
+                  max={k.max}
+                  bipolar={k.bipolar}
+                  unit={k.unit}
+                  accent={accent}
+                  onChange={(v) => {
+                    if (k.is2x7) katana.set2x7(addr, v + ofs);
+                    else katana.setByte(addr, v + ofs);
+                  }}
+                />
+              );
+            })
+          ) : (
+            <p className="hardware-note">
+              {MOD_FX_TYPES[fxType]} active — toggle bypass, switch Green/Red/Yellow color slots, or select Compressor, Phaser, Flanger, Tremolo, Rotary, Uni-V, Slicer, Vibrato, 2x2 Chorus, Octave, Pitch Shifter, Phase 90E, Flanger 117E, DC-30, or Heavy Octave for deep knobs.
+            </p>
+          )}
+        </div>
+      </section>
+    );
+  }
+
+  if (block === 'pedal_fx') {
+    const pType = katana.getByte(ADDR.PEDAL_FX_TYPE, 0);
+    return (
+      <section className="inspector-deck">
+        {renderHeader('PEDAL FX', ADDR.PEDAL_FX_SW, undefined, {
+          value: pType,
+          options: PEDAL_FX_TYPES,
+          onChange: (v) => katana.setByte(ADDR.PEDAL_FX_TYPE, v),
+        })}
+        <div className="inspector-body">
+          {pType === 0 && (
+            <>
+              <select
+                className="hw-select"
+                value={katana.getByte(ADDR.PEDAL_WAH_TYPE, 0)}
+                onChange={(e) => katana.setByte(ADDR.PEDAL_WAH_TYPE, Number(e.target.value))}
+              >
+                {WAH_MODELS.map((w, idx) => (
+                  <option key={w} value={idx}>{w}</option>
+                ))}
+              </select>
+              <RotaryKnob label="PEDAL POS" value={katana.getByte(ADDR.PEDAL_WAH_POS, 100)} min={0} max={100} onChange={(v) => katana.setByte(ADDR.PEDAL_WAH_POS, v)} />
+              <RotaryKnob label="LEVEL" value={katana.getByte(ADDR.PEDAL_WAH_LEVEL, 100)} min={0} max={100} onChange={(v) => katana.setByte(ADDR.PEDAL_WAH_LEVEL, v)} />
+              <RotaryKnob label="DIRECT MIX" value={katana.getByte(ADDR.PEDAL_WAH_DIRECT, 0)} min={0} max={100} onChange={(v) => katana.setByte(ADDR.PEDAL_WAH_DIRECT, v)} />
+            </>
+          )}
+          {pType === 1 && (
+            <>
+              <RotaryKnob label="PITCH" value={katana.getByte(ADDR.PEDAL_BEND_PITCH, 36) - 24} min={-24} max={24} bipolar onChange={(v) => katana.setByte(ADDR.PEDAL_BEND_PITCH, v + 24)} />
+              <RotaryKnob label="PEDAL POS" value={katana.getByte(ADDR.PEDAL_BEND_POS, 50)} min={0} max={100} onChange={(v) => katana.setByte(ADDR.PEDAL_BEND_POS, v)} />
+              <RotaryKnob label="LEVEL" value={katana.getByte(ADDR.PEDAL_BEND_LEVEL, 100)} min={0} max={100} onChange={(v) => katana.setByte(ADDR.PEDAL_BEND_LEVEL, v)} />
+            </>
+          )}
+          {pType === 2 && (
+            <RotaryKnob label="WAH 95E POS" value={katana.getByte(0x6000055c, 100)} min={0} max={100} onChange={(v) => katana.setByte(0x6000055c, v)} />
+          )}
+        </div>
+      </section>
+    );
+  }
+
+  if (block === 'sr') {
+    const srMode = katana.getByte(ADDR.SR_MODE, 0);
+    return (
+      <section className="inspector-deck">
+        {renderHeader('SEND / RETURN LOOP', ADDR.SR_SW)}
+        <div className="inspector-body">
+          <div className="segmented">
+            <button type="button" className={srMode === 0 ? 'active' : ''} onClick={() => katana.setByte(ADDR.SR_MODE, 0)}>SERIES</button>
+            <button type="button" className={srMode === 1 ? 'active' : ''} onClick={() => katana.setByte(ADDR.SR_MODE, 1)}>PARALLEL</button>
+          </div>
+          <RotaryKnob label="SEND LVL" value={katana.getByte(ADDR.SR_SEND_LEVEL, 50)} min={0} max={100} onChange={(v) => katana.setByte(ADDR.SR_SEND_LEVEL, v)} />
+          <RotaryKnob label="RETURN LVL" value={katana.getByte(ADDR.SR_RETURN_LEVEL, 50)} min={0} max={100} onChange={(v) => katana.setByte(ADDR.SR_RETURN_LEVEL, v)} />
         </div>
       </section>
     );
