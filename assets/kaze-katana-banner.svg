@@ -1,0 +1,209 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 420" width="1280" height="420" role="img" aria-label="Kaze-Katana Wireless Boss Katana MkII Controller">
+  <defs>
+    <!-- Anodized dark aluminum chassis background -->
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#101215"/>
+      <stop offset="55%" stop-color="#16191f"/>
+      <stop offset="100%" stop-color="#111317"/>
+    </linearGradient>
+
+    <!-- Brushed metallic katana blade -->
+    <linearGradient id="bladeTop" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0%" stop-color="#8b93a0"/>
+      <stop offset="45%" stop-color="#e5e8ee"/>
+      <stop offset="100%" stop-color="#ffffff"/>
+    </linearGradient>
+    <linearGradient id="bladeEdge" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0%" stop-color="#3c424d"/>
+      <stop offset="60%" stop-color="#9ca3af"/>
+      <stop offset="100%" stop-color="#d1d5db"/>
+    </linearGradient>
+
+    <!-- Kaze (wind / wireless) warm amber sweep -->
+    <linearGradient id="kazeAmber" x1="0" y1="0.5" x2="1" y2="0.5">
+      <stop offset="0%" stop-color="#e59922" stop-opacity="0"/>
+      <stop offset="35%" stop-color="#e59922" stop-opacity="0.95"/>
+      <stop offset="85%" stop-color="#f5b942" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#f5b942" stop-opacity="0"/>
+    </linearGradient>
+
+    <linearGradient id="kazeSubtle" x1="0" y1="0.5" x2="1" y2="0.5">
+      <stop offset="0%" stop-color="#e59922" stop-opacity="0"/>
+      <stop offset="50%" stop-color="#e59922" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#e59922" stop-opacity="0"/>
+    </linearGradient>
+
+    <!-- Subtle radial glow behind emblem -->
+    <radialGradient id="emblemGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#e59922" stop-opacity="0.16"/>
+      <stop offset="65%" stop-color="#e59922" stop-opacity="0.04"/>
+      <stop offset="100%" stop-color="#e59922" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- Subtle dot grid pattern -->
+    <pattern id="dotGrid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#3a404b" fill-opacity="0.35"/>
+    </pattern>
+
+    <!-- LED glow filters -->
+    <filter id="ledGlow" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="3" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- Outer chassis frame -->
+  <rect x="0" y="0" width="1280" height="420" rx="14" fill="url(#bgGrad)"/>
+  <rect x="0" y="0" width="1280" height="420" rx="14" fill="url(#dotGrid)"/>
+
+  <!-- Engraved inner hairline border -->
+  <rect x="14" y="14" width="1252" height="392" rx="10" fill="none" stroke="#282d36" stroke-width="1.2"/>
+  <!-- Top anodized amber accent bar -->
+  <rect x="44" y="14" width="180" height="3" rx="1.5" fill="#e59922"/>
+
+  <!-- Corner mounting screws (industrial amp hardware detail) -->
+  <g fill="#1c2026" stroke="#343a45" stroke-width="1.2">
+    <circle cx="34" cy="34" r="5.5"/>
+    <line x1="31" y1="34" x2="37" y2="34" stroke="#4b5362"/>
+    <circle cx="1246" cy="34" r="5.5"/>
+    <line x1="1243" y1="34" x2="1249" y2="34" stroke="#4b5362"/>
+    <circle cx="34" cy="386" r="5.5"/>
+    <line x1="31" y1="386" x2="37" y2="386" stroke="#4b5362"/>
+    <circle cx="1246" cy="386" r="5.5"/>
+    <line x1="1243" y1="386" x2="1249" y2="386" stroke="#4b5362"/>
+  </g>
+
+  <!-- LEFT EMBLEM: Calibrated Amp Dial + Katana Blade + Kaze Wireless Waves -->
+  <g transform="translate(245, 210)">
+    <!-- Soft ambient glow -->
+    <circle cx="0" cy="0" r="155" fill="url(#emblemGlow)"/>
+
+    <!-- Recessed calibrated amp dial ring (-135° to +135°) -->
+    <circle cx="0" cy="0" r="118" fill="#0d0f12" stroke="#2a2f38" stroke-width="1.5"/>
+    <circle cx="0" cy="0" r="102" fill="none" stroke="#22262e" stroke-width="1" stroke-dasharray="3 7"/>
+
+    <!-- Active amber dial arc (270 deg) -->
+    <path d="M -83.4 83.4 A 118 118 0 1 1 83.4 83.4"
+          fill="none" stroke="#2f3540" stroke-width="4" stroke-linecap="round"/>
+    <path d="M -83.4 83.4 A 118 118 0 1 1 59 -102.2"
+          fill="none" stroke="#e59922" stroke-width="4" stroke-linecap="round"/>
+
+    <!-- Wireless RF signal arcs (top-right quadrant) -->
+    <g fill="none" stroke="#e59922" stroke-linecap="round">
+      <path d="M 46 -78 A 90 90 0 0 1 88 -26" stroke-width="2.5" stroke-opacity="0.85"/>
+      <path d="M 58 -96 A 112 112 0 0 1 110 -32" stroke-width="2" stroke-opacity="0.55"/>
+      <path d="M 70 -114 A 134 134 0 0 1 131 -38" stroke-width="1.6" stroke-opacity="0.3"/>
+    </g>
+
+    <!-- Kaze (wind) calligraphic ribbons flowing behind & across the blade -->
+    <path d="M -165 36 C -95 44, -45 6, 18 -14 C 75 -32, 118 -24, 168 -48"
+          fill="none" stroke="url(#kazeAmber)" stroke-width="4.5" stroke-linecap="round"/>
+    <path d="M -145 58 C -75 62, -20 22, 42 4 C 95 -12, 130 -6, 178 -24"
+          fill="none" stroke="url(#kazeSubtle)" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M -155 12 C -90 18, -55 -20, 6 -36 C 55 -49, 98 -44, 145 -68"
+          fill="none" stroke="url(#kazeSubtle)" stroke-width="2" stroke-linecap="round"/>
+
+    <!-- Minimalist Forged Katana Silhouette (angled -28 deg) -->
+    <g transform="rotate(-28)">
+      <!-- Blade spine & cutting edge -->
+      <path d="M -52 -4 L 116 -4 C 128 -4, 138 -1, 146 2 L 132 7 L -52 6 Z" fill="url(#bladeTop)"/>
+      <!-- Shinogi-ji ridge line -->
+      <path d="M -52 1 L 136 1 L 132 7 L -52 6 Z" fill="url(#bladeEdge)"/>
+      <!-- Habaki (brass blade collar) -->
+      <rect x="-64" y="-5" width="12" height="12" rx="1" fill="#e59922"/>
+      <!-- Tsuba (handguard) -->
+      <rect x="-71" y="-16" width="7" height="34" rx="2.5" fill="#252932" stroke="#6b7280" stroke-width="1.2"/>
+      <!-- Tsuka (handle with diamond wrap) -->
+      <rect x="-126" y="-6" width="55" height="14" rx="2" fill="#181b20" stroke="#4b5362" stroke-width="1.2"/>
+      <g stroke="#e59922" stroke-width="1.2" stroke-opacity="0.7" fill="none">
+        <path d="M -118 -5 L -111 7 M -111 -5 L -118 7"/>
+        <path d="M -104 -5 L -97 7 M -97 -5 L -104 7"/>
+        <path d="M -90 -5 L -83 7 M -83 -5 L -90 7"/>
+      </g>
+      <!-- Kashira (pommel cap) -->
+      <rect x="-132" y="-6.5" width="7" height="15" rx="2" fill="#3a404b"/>
+    </g>
+
+    <!-- Subtle audio waveform ticks at bottom of dial -->
+    <g stroke="#4b5362" stroke-width="1.5" stroke-linecap="round">
+      <line x1="-24" y1="84" x2="-24" y2="92"/>
+      <line x1="-16" y1="78" x2="-16" y2="92"/>
+      <line x1="-8" y1="72" x2="-8" y2="92" stroke="#e59922"/>
+      <line x1="0" y1="66" x2="0" y2="92" stroke="#e59922"/>
+      <line x1="8" y1="74" x2="8" y2="92" stroke="#e59922"/>
+      <line x1="16" y1="80" x2="16" y2="92"/>
+      <line x1="24" y1="84" x2="24" y2="92"/>
+    </g>
+  </g>
+
+  <!-- Vertical engraved divider -->
+  <line x1="452" y1="76" x2="452" y2="344" stroke="#282d36" stroke-width="1.2"/>
+
+  <!-- RIGHT TYPOGRAPHY & HARDWARE SPEC BLOCK -->
+  <g transform="translate(496, 0)">
+    <!-- Top kicker + Boss 3-color LED indicator -->
+    <text x="0" y="108" fill="#e59922" font-family="'Inter', 'Segoe UI', system-ui, sans-serif" font-size="13" font-weight="700" letter-spacing="4">
+      ESP32-S3 USB-HOST BRIDGE  ·  WIRELESS PATCH STUDIO
+    </text>
+
+    <!-- Main Wordmark: KAZE-KATANA -->
+    <text x="-2" y="182" fill="#f3f4f6" font-family="'Inter', 'Segoe UI', system-ui, sans-serif" font-size="70" font-weight="800" letter-spacing="6">
+      KAZE-KATANA
+    </text>
+
+    <!-- Traditional Japanese Hanko Seal Stamp (風 = Kaze / Wind) -->
+    <g transform="translate(658, 122)">
+      <rect x="0" y="0" width="56" height="56" rx="7" fill="#1e1315" stroke="#ef4444" stroke-width="2.4"/>
+      <rect x="4" y="4" width="48" height="48" rx="4" fill="none" stroke="#ef4444" stroke-width="0.9" stroke-opacity="0.6"/>
+      <text x="28" y="40" text-anchor="middle" fill="#ef4444" font-family="'Noto Sans JP', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', sans-serif" font-size="31" font-weight="700">
+        風
+      </text>
+    </g>
+
+    <!-- Tagline -->
+    <text x="0" y="226" fill="#9ca3af" font-family="'Inter', 'Segoe UI', system-ui, sans-serif" font-size="18" font-weight="400" letter-spacing="0.6">
+      Cut the USB cable. Full two-way wireless SysEx control for the Boss Katana MkII.
+    </text>
+
+    <!-- Engraved horizontal rule -->
+    <line x1="0" y1="256" x2="714" y2="256" stroke="#252a33" stroke-width="1"/>
+
+    <!-- Hardware Spec Badges -->
+    <g transform="translate(0, 282)" font-family="'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="12" font-weight="600">
+      <!-- Badge 1 -->
+      <rect x="0" y="0" width="154" height="32" rx="5" fill="#0d0f12" stroke="#2e343f" stroke-width="1.2"/>
+      <circle cx="16" cy="16" r="3.5" fill="#22c55e" filter="url(#ledGlow)"/>
+      <text x="28" y="20" fill="#e5e7eb">ESP-IDF v6.1</text>
+
+      <!-- Badge 2 -->
+      <rect x="168" y="0" width="174" height="32" rx="5" fill="#0d0f12" stroke="#2e343f" stroke-width="1.2"/>
+      <circle cx="184" cy="16" r="3.5" fill="#e59922" filter="url(#ledGlow)"/>
+      <text x="196" y="20" fill="#e5e7eb">BINARY WEBSOCKET</text>
+
+      <!-- Badge 3 -->
+      <rect x="356" y="0" width="178" height="32" rx="5" fill="#0d0f12" stroke="#2e343f" stroke-width="1.2"/>
+      <circle cx="372" cy="16" r="3.5" fill="#ef4444" filter="url(#ledGlow)"/>
+      <text x="384" y="20" fill="#e5e7eb">kaze-katana.local</text>
+
+      <!-- Badge 4 -->
+      <rect x="548" y="0" width="166" height="32" rx="5" fill="#0d0f12" stroke="#2e343f" stroke-width="1.2"/>
+      <circle cx="564" cy="16" r="3.5" fill="#e59922" filter="url(#ledGlow)"/>
+      <text x="576" y="20" fill="#e5e7eb">PC &amp; MOBILE READY</text>
+    </g>
+
+    <!-- Bottom right Boss 3-color LED signature strip -->
+    <g transform="translate(0, 352)">
+      <text x="0" y="5" fill="#5d6470" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="11" letter-spacing="1.5">
+        BST · MOD · FX · DLY · REV · EQ · NS
+      </text>
+      <g transform="translate(656, 0)">
+        <circle cx="0" cy="0" r="5" fill="#22c55e" filter="url(#ledGlow)"/>
+        <circle cx="22" cy="0" r="5" fill="#ef4444" filter="url(#ledGlow)"/>
+        <circle cx="44" cy="0" r="5" fill="#f59e0b" filter="url(#ledGlow)"/>
+      </g>
+    </g>
+  </g>
+</svg>

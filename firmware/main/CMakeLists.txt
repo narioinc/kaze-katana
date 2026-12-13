@@ -1,0 +1,20 @@
+idf_component_register(
+    SRCS
+        "main.c"
+        "wifi_prov.c"
+        "ws_server.c"
+        "katana_usb.c"
+        "katana_proto.c"
+    INCLUDE_DIRS
+        "."
+    REQUIRES
+        nvs_flash
+        esp_wifi
+        esp_netif
+        esp_event
+        esp_http_server
+        esp_driver_gpio
+        esp_timer
+        usb
+        mdns
+)

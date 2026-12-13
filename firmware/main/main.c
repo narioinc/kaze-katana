@@ -1,0 +1,31 @@
+#include "esp_event.h"
+#include "esp_log.h"
+#include "esp_netif.h"
+#include "nvs_flash.h"
+
+#include "katana_proto.h"
+#include "wifi_prov.h"
+#include "ws_server.h"
+
+#define TAG "main"
+
+void app_main(void)
+{
+    esp_err_t ret = nvs_flash_init();
+    if (ret == ESP_ERR_NVS_NO_FREE_PAGES || ret == ESP_ERR_NVS_NEW_VERSION_FOUND) {
+        ESP_ERROR_CHECK(nvs_flash_erase());
+        ret = nvs_flash_init();
+    }
+    ESP_ERROR_CHECK(ret);
+
+    ESP_ERROR_CHECK(esp_netif_init());
+    ESP_ERROR_CHECK(esp_event_loop_create_default());
+
+    wifi_prov_mode_t mode = WIFI_PROV_MODE_AP;
+    ESP_ERROR_CHECK(wifi_prov_init(&mode));
+    ESP_ERROR_CHECK(ws_server_start());
+    ESP_ERROR_CHECK(katana_proto_init(ws_server_broadcast_binary));
+
+    ESP_LOGI(TAG, "Kaze-Katana Bridge ready (Wi-Fi mode: %s)",
+             mode == WIFI_PROV_MODE_STA ? "STA" : "AP Setup");
+}

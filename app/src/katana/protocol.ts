@@ -1,0 +1,102 @@
+// Compact Binary WebSocket Protocol for ESP32-S3 Katana Bridge
+// Zero DOM dependencies — directly reusable in React Native.
+
+export const WS_OP = {
+  SET_PARAM: 0x01,
+  QUERY_PARAM: 0x02,
+  PARAM_DATA: 0x03,
+  RAW_SYSEX: 0x04,
+  STATUS: 0x05,
+  ERROR: 0x06,
+  PING: 0x07,
+} as const;
+
+export const KATANA_MODEL = {
+  UNKNOWN: 0x00,
+  MKI: 0x01,
+  MKII: 0x02,
+} as const;
+
+export interface KatanaStatus {
+  usbConnected: boolean;
+  model: number;
+  editorMode: boolean;
+}
+
+export type DecodedFrame =
+  | { kind: 'status'; status: KatanaStatus }
+  | { kind: 'param'; addr: number; data: Uint8Array }
+  | { kind: 'raw'; sysex: Uint8Array }
+  | { kind: 'error'; code: number }
+  | { kind: 'pong'; payload: Uint8Array };
+
+export function encodeSetParam(addr: number, data: Uint8Array | number[]): Uint8Array {
+  const bytes = data instanceof Uint8Array ? data : Uint8Array.from(data);
+  const frame = new Uint8Array(5 + bytes.length);
+  frame[0] = WS_OP.SET_PARAM;
+  frame[1] = (addr >>> 24) & 0xff;
+  frame[2] = (addr >>> 16) & 0xff;
+  frame[3] = (addr >>> 8) & 0xff;
+  frame[4] = addr & 0xff;
+  frame.set(bytes, 5);
+  return frame;
+}
+
+export function encodeQueryParam(addr: number, size: number): Uint8Array {
+  const frame = new Uint8Array(9);
+  frame[0] = WS_OP.QUERY_PARAM;
+  frame[1] = (addr >>> 24) & 0xff;
+  frame[2] = (addr >>> 16) & 0xff;
+  frame[3] = (addr >>> 8) & 0xff;
+  frame[4] = addr & 0xff;
+  frame[5] = (size >>> 24) & 0xff;
+  frame[6] = (size >>> 16) & 0xff;
+  frame[7] = (size >>> 8) & 0xff;
+  frame[8] = size & 0xff;
+  return frame;
+}
+
+export function encodePing(seq = 0): Uint8Array {
+  return new Uint8Array([WS_OP.PING, (seq >>> 8) & 0xff, seq & 0xff]);
+}
+
+export function decodeFrame(buf: ArrayBuffer): DecodedFrame | null {
+  const bytes = new Uint8Array(buf);
+  if (bytes.length < 1) return null;
+
+  switch (bytes[0]) {
+    case WS_OP.STATUS:
+      if (bytes.length < 4) return null;
+      return {
+        kind: 'status',
+        status: {
+          usbConnected: bytes[1] !== 0,
+          model: bytes[2],
+          editorMode: bytes[3] !== 0,
+        },
+      };
+    case WS_OP.PARAM_DATA: {
+      if (bytes.length < 5) return null;
+      const addr =
+        ((bytes[1] << 24) | (bytes[2] << 16) | (bytes[3] << 8) | bytes[4]) >>> 0;
+      return { kind: 'param', addr, data: bytes.slice(5) };
+    }
+    case WS_OP.RAW_SYSEX:
+      return { kind: 'raw', sysex: bytes.slice(1) };
+    case WS_OP.ERROR:
+      return { kind: 'error', code: bytes[1] ?? 0 };
+    case WS_OP.PING:
+      return { kind: 'pong', payload: bytes.slice(1) };
+    default:
+      return null;
+  }
+}
+
+export function encode2x7(val: number): [number, number] {
+  const clamped = Math.max(0, Math.min(0x3fff, Math.round(val)));
+  return [(clamped >> 7) & 0x7f, clamped & 0x7f];
+}
+
+export function decode2x7(b0: number, b1: number): number {
+  return ((b0 & 0x7f) << 7) | (b1 & 0x7f);
+}

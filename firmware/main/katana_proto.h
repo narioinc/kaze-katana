@@ -1,0 +1,51 @@
+#pragma once
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include "esp_err.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+// Compact Binary WebSocket Opcodes
+#define WS_OP_SET_PARAM   0x01  // C->S: [0x01][addr:4B][data:N]
+#define WS_OP_QUERY_PARAM 0x02  // C->S: [0x02][addr:4B][size:4B]
+#define WS_OP_PARAM_DATA  0x03  // S->C: [0x03][addr:4B][data:N]
+#define WS_OP_RAW_SYSEX   0x04  // Both: [0x04][F0 .. F7]
+#define WS_OP_STATUS      0x05  // S->C: [0x05][usb_conn][model][editor_mode]
+#define WS_OP_ERROR       0x06  // S->C: [0x06][err_code]
+#define WS_OP_PING        0x07  // Both: [0x07][optional payload]
+
+// Katana model IDs reported in WS_OP_STATUS
+#define KATANA_MODEL_UNKNOWN 0x00
+#define KATANA_MODEL_MKI     0x01
+#define KATANA_MODEL_MKII    0x02
+
+// Error codes reported in WS_OP_ERROR
+#define KATANA_ERR_BAD_FRAME   0x01
+#define KATANA_ERR_NOT_CONN    0x02
+#define KATANA_ERR_QUEUE_FULL  0x03
+
+typedef void (*katana_proto_ws_broadcast_cb_t)(const uint8_t *frame, size_t len);
+
+/**
+ * @brief Initialize Katana SysEx protocol engine (TX pacing queue + USB Host).
+ */
+esp_err_t katana_proto_init(katana_proto_ws_broadcast_cb_t broadcast_cb);
+
+/**
+ * @brief Handle an incoming binary WebSocket frame from a client.
+ *        Returns 0 on success, or a KATANA_ERR_* code if invalid.
+ */
+uint8_t katana_proto_handle_ws_frame(const uint8_t *frame, size_t len);
+
+/**
+ * @brief Build the 4-byte WS_OP_STATUS frame into out_buf (must be >= 4 bytes).
+ */
+size_t katana_proto_build_status_frame(uint8_t out_buf[4]);
+
+#ifdef __cplusplus
+}
+#endif

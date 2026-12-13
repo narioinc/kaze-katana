@@ -1,0 +1,19 @@
+# ESP-IDF build artifacts & managed components
+firmware/build/
+firmware/managed_components/
+firmware/sdkconfig
+firmware/sdkconfig.old
+
+# Node / Vite app
+app/node_modules/
+app/dist/
+app/.vite/
+
+# Python
+__pycache__/
+*.pyc
+
+# OS / Editor
+.DS_Store
+.vscode/
+*.swp
