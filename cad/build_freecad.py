@@ -20,14 +20,14 @@ ESP_BAY_L   = 65.0
 ESP_LEDGE_Z = 9.0
 DIVIDER_W   = 1.6
 RIGHT_BAY_W = 34.0
-BAT_DIV_Y   = 27.0
+BAT_DIV_Y   = 30.0
 
 INNER_W     = ESP_BAY_W + DIVIDER_W + RIGHT_BAY_W  # 64.4
-INNER_L     = 82.0
+INNER_L     = 85.0
 INNER_H     = 14.0
 
 OUTER_W     = INNER_W + 2 * WALL                   # 68.4
-OUTER_L     = INNER_L + 2 * WALL                   # 86.0
+OUTER_L     = INNER_L + 2 * WALL                   # 89.0
 BASE_H      = FLOOR + INNER_H                      # 15.6
 
 BOSS_OFFSET = 4.6
@@ -62,7 +62,7 @@ RGB_LED_X     = ESP_PCB_X0 + 20.58
 RGB_LED_Y     = ESP_PCB_Y0 + 13.26
 BTN_PLUNGER_H = 1.8
 
-TP_Y0       = WALL + 8.8
+TP_Y0       = WALL + 10.5
 TP_Y_CENTER = TP_Y0 + 8.7
 TP_STANDOFF = 2.0
 TP_USB_Z    = FLOOR + TP_STANDOFF + 0.94 + 1.4
@@ -188,9 +188,6 @@ def build_base():
         box(27.5, 1.5, TP_STANDOFF + 1.9, 36.8, TP_Y0 - 1.65, FLOOR - 0.1),
         box(27.5, 1.5, TP_STANDOFF + 1.9, 36.8, TP_Y0 + 17.55, FLOOR - 0.1),
         box(1.95, 8.4, TP_STANDOFF + 2.3, 34.8, TP_Y0 + 4.5, FLOOR - 0.1),
-        # SPDT switch retaining cradle
-        box(2.2, 5.3, 10.6, SW_X_CENTER - 10.5, WALL - 0.1, FLOOR - 0.1),
-        box(2.2, 5.3, 10.6, SW_X_CENTER + 8.3, WALL - 0.1, FLOOR - 0.1),
     ]:
         base = base.fuse(part)
 
@@ -349,6 +346,9 @@ def main():
         sw_obj = doc.addObject("Mesh::Feature", "SPDT_Slide_Switch")
         sw_obj.Mesh = sw_mesh
         grp.addObject(sw_obj)
+        sbb = sw_mesh.BoundBox
+        print(f"CHECK SPDT BBox: X=[{sbb.XMin:.2f},{sbb.XMax:.2f}] Y=[{sbb.YMin:.2f},{sbb.YMax:.2f}] Z=[{sbb.ZMin:.2f},{sbb.ZMax:.2f}]")
+        print(f"CHECK Clearances: left_boss={sbb.XMin - (RIGHT_X0 + 3.0 + BOSS_OD/2):.2f}mm  right_boss={(OUTER_W - BOSS_OFFSET - BOSS_OD/2) - sbb.XMax:.2f}mm  tp_lip={(TP_Y0 - 1.65) - sbb.YMax:.2f}mm")
 
     doc.recompute()
 

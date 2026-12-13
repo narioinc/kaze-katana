@@ -37,15 +37,15 @@ DIVIDER_W   = 1.6;    // Internal wall between ESP32 and Battery/Charger bay
 RIGHT_BAY_W = 34.0;   // 31.2 battery pocket + margin, and 17.8 TP4056 + 4.8 SPDT
 BAT_W       = 31.2;   // 30.0 + 1.2 clearance
 BAT_L       = 50.0;   // 48.0 + 2.0 lead/wire clearance
-BAT_DIV_Y   = 27.0;   // Divider Y between front SPDT/TP4056 zone and rear battery
+BAT_DIV_Y   = 30.0;   // Divider Y between front SPDT/TP4056 zone and rear battery
 
 // Inner & Outer Envelope
 INNER_W     = ESP_BAY_W + DIVIDER_W + RIGHT_BAY_W; // 64.4 mm
-INNER_L     = 82.0;                                // 27.0 front + 1.6 div + 48.0 bat + 5.4 rear boss clearance
+INNER_L     = 85.0;                                // 30.0 front + 1.6 div + 48.0 bat + 5.4 rear boss clearance
 INNER_H     = 14.0;                                // Clears 13.33 mm ESP32 + 0.67 mm margin
 
 OUTER_W     = INNER_W + 2 * WALL;                  // 68.4 mm
-OUTER_L     = INNER_L + 2 * WALL;                  // 86.0 mm
+OUTER_L     = INNER_L + 2 * WALL;                  // 89.0 mm
 BASE_H      = FLOOR + INNER_H;                     // 15.6 mm
 TOTAL_H     = BASE_H + LID_T;                      // 17.2 mm
 
@@ -97,7 +97,7 @@ TP_L        = 29.5;   // Note: TP4056 is 28.3 mm long; fits cleanly with Y=2..31
 // Then TP4056 USB-C port faces the RIGHT wall (X=OUTER_W) at Y = WALL + 9.0,
 // and SPDT Slide Switch mounts on the FRONT wall (Y=0) at X = RIGHT_X0 + 15.0!
 
-TP_Y0       = WALL + 8.8;      // Clears 8.1 mm SPDT body+pins behind front wall
+TP_Y0       = WALL + 10.5;     // Clears 8.1 mm SPDT body+pins (ends at Y=10.1) + 1.65 mm front lip
 TP_Y_CENTER = TP_Y0 + 8.7;     // Center of 17.4 mm TP4056 width
 TP_STANDOFF = 2.0;
 TP_USB_Z    = FLOOR + TP_STANDOFF + 0.94 + 1.4; // ~5.94 mm from bottom
@@ -243,13 +243,6 @@ module enclosure_base() {
             // Rear USB-C thrust backstop (absorbs plug insertion force, clears corner solder pads)
             translate([34.8, TP_Y0 + 4.5, FLOOR - 0.1])
                 cube([1.95, 8.4, TP_STANDOFF + 2.3]);
-
-            // SPDT Micro Slide Switch mounting cradle behind front wall (Y = WALL .. WALL + 5.2)
-            // Holds the 19.5 mm wide flange securely
-            translate([SW_X_CENTER - 10.5, WALL - 0.1, FLOOR - 0.1])
-                cube([2.2, 5.3, 10.6]);
-            translate([SW_X_CENTER + 8.3, WALL - 0.1, FLOOR - 0.1])
-                cube([2.2, 5.3, 10.6]);
 
             // 4x Corner M2.5 screw bosses
             corner_positions()
