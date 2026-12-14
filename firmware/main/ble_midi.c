@@ -484,11 +484,14 @@ static int gap_event_cb(struct ble_gap_event *event, void *arg)
                     strncpy(s_peer_name, "BLE-MIDI", sizeof(s_peer_name) - 1);
                 }
                 ESP_LOGI(TAG, "Found BLE-MIDI controller '%s'! Connecting...", s_peer_name);
+                katana_proto_emit_log(KATANA_LOG_SYS, "BLE Central connecting to '%s'", s_peer_name);
                 ble_gap_disc_cancel();
+                ble_gap_adv_stop();
                 int rc = ble_gap_connect(s_own_addr_type, &event->disc.addr, 15000,
                                          NULL, gap_event_cb, NULL);
                 if (rc != 0) {
                     ESP_LOGW(TAG, "ble_gap_connect failed (rc=%d), resuming scan", rc);
+                    start_advertising();
                     start_scan();
                 }
             }
@@ -528,9 +531,22 @@ static int gap_event_cb(struct ble_gap_event *event, void *arg)
                 }
             } else {
                 ESP_LOGW(TAG, "BLE-MIDI connect failed (status=%d)", event->connect.status);
+                katana_proto_emit_log(KATANA_LOG_SYS, "BLE connect failed (status=%d)", event->connect.status);
                 start_advertising();
                 if (s_auto_scan) start_scan();
             }
+            return 0;
+
+        case BLE_GAP_EVENT_SUBSCRIBE:
+            ESP_LOGI(TAG, "BLE peer subscribed: handle=0x%04X notify=%d indicate=%d",
+                     event->subscribe.attr_handle, event->subscribe.cur_notify, event->subscribe.cur_indicate);
+            katana_proto_emit_log(KATANA_LOG_SYS, "BLE peer subscribed (h=0x%04X n=%d)",
+                                  event->subscribe.attr_handle, event->subscribe.cur_notify);
+            return 0;
+
+        case BLE_GAP_EVENT_MTU:
+            ESP_LOGI(TAG, "BLE MTU updated: conn=%u mtu=%u", event->mtu.conn_handle, event->mtu.value);
+            katana_proto_emit_log(KATANA_LOG_SYS, "BLE MTU=%u", event->mtu.value);
             return 0;
 
         case BLE_GAP_EVENT_ENC_CHANGE:
@@ -652,8 +668,8 @@ static void start_advertising(void)
     struct ble_gap_adv_params adv_params = {0};
     adv_params.conn_mode = BLE_GAP_CONN_MODE_UND;
     adv_params.disc_mode = BLE_GAP_DISC_MODE_GEN;
-    adv_params.itvl_min = 0x00A0; // 100 ms (low power, fast discovery)
-    adv_params.itvl_max = 0x0140; // 200 ms
+    adv_params.itvl_min = 0x0030; // 30 ms (fast target connection lock)
+    adv_params.itvl_max = 0x0060; // 60 ms
 
     rc = ble_gap_adv_start(s_own_addr_type, NULL, BLE_HS_FOREVER, &adv_params, gap_event_cb, NULL);
     if (rc != 0 && rc != BLE_HS_EALREADY) {
@@ -704,10 +720,8 @@ esp_err_t ble_midi_init(ble_midi_state_cb_t state_cb)
 
     ble_hs_cfg.sync_cb = on_sync;
     ble_hs_cfg.sm_io_cap = BLE_SM_IO_CAP_NO_IO;
-    ble_hs_cfg.sm_bonding = 1;
-    ble_hs_cfg.sm_sc = 1;
-    ble_hs_cfg.sm_our_key_dist = BLE_SM_PAIR_KEY_DIST_ENC;
-    ble_hs_cfg.sm_their_key_dist = BLE_SM_PAIR_KEY_DIST_ENC;
+    ble_hs_cfg.sm_bonding = 0;
+    ble_hs_cfg.sm_sc = 0;
     nimble_port_freertos_init(nimble_host_task);
     return ESP_OK;
 }
