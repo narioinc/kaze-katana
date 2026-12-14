@@ -25,6 +25,7 @@ extern const uint8_t studio_html_gz_end[]   asm("_binary_studio_html_gz_end");
 
 static httpd_handle_t s_httpd = NULL;
 static bool s_ap_mode = false;
+static volatile int s_ws_client_count = 0;
 
 // Tiny embedded Wi-Fi setup page (~680 bytes)
 static const char WIFI_HTML[] =
@@ -248,6 +249,7 @@ static void update_ws_client_count(void)
             }
         }
     }
+    s_ws_client_count = ws_count;
     power_mgr_set_ws_clients(ws_count);
 }
 
@@ -343,7 +345,7 @@ static void ws_broadcast_work_fn(void *arg)
 
 void ws_server_broadcast_binary(const uint8_t *data, size_t len)
 {
-    if (!s_httpd || !data || len == 0) {
+    if (!s_httpd || !data || len == 0 || s_ws_client_count <= 0) {
         return;
     }
     ws_broadcast_work_t *work = malloc(sizeof(ws_broadcast_work_t) + len);

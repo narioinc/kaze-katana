@@ -35,6 +35,7 @@ static void IRAM_ATTR fs_isr_handler(void *arg)
 static void send_channel(uint8_t ch_id)
 {
     power_mgr_note_activity();
+    katana_proto_emit_log(KATANA_LOG_FS, "Footswitch -> CH %u", ch_id);
     // WS_OP_SET_PARAM -> 0x00010000 = [0x00, ch_id]
     uint8_t frame[7] = {WS_OP_SET_PARAM, 0x00, 0x01, 0x00, 0x00, 0x00, ch_id};
     katana_proto_handle_ws_frame(frame, sizeof(frame));
@@ -44,6 +45,7 @@ static void send_channel(uint8_t ch_id)
 static void send_tap_tempo(void)
 {
     power_mgr_note_activity();
+    katana_proto_emit_log(KATANA_LOG_FS, "Footswitch -> Tap Tempo");
     uint8_t frame[6] = {WS_OP_SET_PARAM, 0x7F, 0x01, 0x01, 0x06, 0x01};
     katana_proto_handle_ws_frame(frame, sizeof(frame));
     ESP_LOGI(TAG, "Footswitch -> Tap Tempo");
@@ -95,6 +97,7 @@ static void footswitch_task(void *arg)
                 if (i == 4 && hold_ticks[i] < 24) {
                     s_bank_b = !s_bank_b;
                     power_mgr_note_activity();
+                    katana_proto_emit_log(KATANA_LOG_FS, "Footswitch -> Bank %c", s_bank_b ? 'B' : 'A');
                     ESP_LOGI(TAG, "Footswitch -> Bank %c", s_bank_b ? 'B' : 'A');
                 }
                 hold_ticks[i] = 0;

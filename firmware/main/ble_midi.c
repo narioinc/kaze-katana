@@ -81,12 +81,22 @@ static void send_katana_channel(uint8_t ch_id)
     ESP_LOGI(TAG, "BLE-MIDI PC -> Katana Channel %u", ch_id);
 }
 
+static const char *ch_label(uint8_t ch_id)
+{
+    static const char *NAMES[9] = {"PANEL", "A1", "A2", "A3", "A4", "B1", "B2", "B3", "B4"};
+    return (ch_id <= 8) ? NAMES[ch_id] : "?";
+}
+
 static void handle_midi_msg(uint8_t status, uint8_t d1, uint8_t d2)
 {
     uint8_t type = status & 0xF0;
+    uint8_t ch = (status & 0x0F) + 1;
+    const char *peer = s_peer_name[0] ? s_peer_name : "BLE";
 
     if (type == 0xC0) {
         // Program Change (0..8 -> PANEL, A1..A4, B1..B4)
+        katana_proto_emit_log(KATANA_LOG_BLE_RX, "%s PC ch%u #%u -> CH %s",
+                              peer, ch, d1, d1 <= 8 ? ch_label(d1) : "unmapped");
         send_katana_channel(d1);
         return;
     }
@@ -95,28 +105,56 @@ static void handle_midi_msg(uint8_t status, uint8_t d1, uint8_t d2)
         // Control Change
         uint8_t on = (d2 >= 64) ? 1 : 0;
         switch (d1) {
-            case 16: send_katana_u8(0x60000010, on); break; // Booster SW
-            case 17: send_katana_u8(0x60000100, on); break; // MOD SW
-            case 18: send_katana_u8(0x60000300, on); break; // FX SW
-            case 19: send_katana_u8(0x60000520, on); break; // Delay SW
-            case 20: send_katana_u8(0x60000540, on); break; // Reverb SW
-            case 21: send_katana_u8(0x60000040, on); break; // EQ SW
+            case 16:
+                katana_proto_emit_log(KATANA_LOG_BLE_RX, "%s CC ch%u #16=%u -> BOOSTER %s", peer, ch, d2, on ? "ON" : "OFF");
+                send_katana_u8(0x60000010, on);
+                break;
+            case 17:
+                katana_proto_emit_log(KATANA_LOG_BLE_RX, "%s CC ch%u #17=%u -> MOD %s", peer, ch, d2, on ? "ON" : "OFF");
+                send_katana_u8(0x60000100, on);
+                break;
+            case 18:
+                katana_proto_emit_log(KATANA_LOG_BLE_RX, "%s CC ch%u #18=%u -> FX %s", peer, ch, d2, on ? "ON" : "OFF");
+                send_katana_u8(0x60000300, on);
+                break;
+            case 19:
+                katana_proto_emit_log(KATANA_LOG_BLE_RX, "%s CC ch%u #19=%u -> DELAY %s", peer, ch, d2, on ? "ON" : "OFF");
+                send_katana_u8(0x60000520, on);
+                break;
+            case 20:
+                katana_proto_emit_log(KATANA_LOG_BLE_RX, "%s CC ch%u #20=%u -> REVERB %s", peer, ch, d2, on ? "ON" : "OFF");
+                send_katana_u8(0x60000540, on);
+                break;
+            case 21:
+                katana_proto_emit_log(KATANA_LOG_BLE_RX, "%s CC ch%u #21=%u -> EQ %s", peer, ch, d2, on ? "ON" : "OFF");
+                send_katana_u8(0x60000040, on);
+                break;
             case 22:
-                if (on) send_katana_u8(0x7F010106, 1);       // Delay 1 Tap Tempo
+                katana_proto_emit_log(KATANA_LOG_BLE_RX, "%s CC ch%u #22=%u -> TAP TEMPO", peer, ch, d2);
+                if (on) send_katana_u8(0x7F010106, 1);
                 break;
-            case 7:
-                // Master / Foot Volume (0..127 -> 0..100)
-                send_katana_u8(0x60000561, (uint8_t)((d2 * 100) / 127));
+            case 7: {
+                uint8_t lvl = (uint8_t)((d2 * 100) / 127);
+                katana_proto_emit_log(KATANA_LOG_BLE_RX, "%s CC ch%u #7=%u -> MASTER %u", peer, ch, d2, lvl);
+                send_katana_u8(0x60000561, lvl);
                 break;
-            case 11:
-                // Pedal FX Wah Position (0..127 -> 0..100)
-                send_katana_u8(0x60000553, (uint8_t)((d2 * 100) / 127));
+            }
+            case 11: {
+                uint8_t wah = (uint8_t)((d2 * 100) / 127);
+                katana_proto_emit_log(KATANA_LOG_BLE_RX, "%s CC ch%u #11=%u -> WAH %u", peer, ch, d2, wah);
+                send_katana_u8(0x60000553, wah);
                 break;
+            }
             default:
+                katana_proto_emit_log(KATANA_LOG_BLE_RX, "%s CC ch%u #%u=%u (unmapped)", peer, ch, d1, d2);
                 ESP_LOGD(TAG, "BLE-MIDI unmapped CC %u = %u", d1, d2);
                 break;
         }
+        return;
     }
+
+    // Log Note On/Off, Pressure, Pitch Bend, etc. so users can inspect any controller button
+    katana_proto_emit_log(KATANA_LOG_BLE_RX, "%s MIDI 0x%02X ch%u d1=%u d2=%u", peer, type, ch, d1, d2);
 }
 
 static void parse_ble_midi_packet(const uint8_t *data, size_t len)
@@ -134,6 +172,8 @@ static void parse_ble_midi_packet(const uint8_t *data, size_t len)
             if (data[i] == 0xF7) {
                 if (s_sysex_len < KATANA_MAX_SYSEX_LEN) {
                     s_sysex_buf[s_sysex_len++] = 0xF7;
+                    katana_proto_emit_log(KATANA_LOG_BLE_RX, "%s SysEx (%uB)",
+                                          s_peer_name[0] ? s_peer_name : "BLE", (unsigned)s_sysex_len);
                     uint8_t frame[1 + KATANA_MAX_SYSEX_LEN];
                     frame[0] = WS_OP_RAW_SYSEX;
                     memcpy(&frame[1], s_sysex_buf, s_sysex_len);

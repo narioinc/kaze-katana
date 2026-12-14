@@ -7,6 +7,7 @@ import { EffectBlockId, SignalChain } from './components/SignalChain';
 import { EffectInspector } from './components/EffectInspector';
 import { FirmwareFlasherModal } from './components/FirmwareFlasherModal';
 import { GlobalSettingsModal, SavePatchModal } from './components/GlobalSettingsModal';
+import { MidiLogsDeck } from './components/MidiLogsDeck';
 
 export const App: React.FC = () => {
   const katana = useKatana();
@@ -15,6 +16,7 @@ export const App: React.FC = () => {
   const [showSave, setShowSave] = useState(false);
   const [showGlobal, setShowGlobal] = useState(false);
   const [showBleConfirm, setShowBleConfirm] = useState(false);
+  const [showLogs, setShowLogs] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [hostInput, setHostInput] = useState(katana.host);
   const [editingName, setEditingName] = useState(false);
@@ -238,6 +240,14 @@ export const App: React.FC = () => {
           />
         </div>
         <div className="utility-group">
+          <button
+            type="button"
+            className={`rack-btn ${showLogs ? 'primary' : ''}`}
+            onClick={() => setShowLogs((v) => !v)}
+            title="Show live Katana USB MIDI & BLE-MIDI pedal traffic"
+          >
+            MIDI LOGS {katana.logs.length > 0 ? `(${katana.logs.length})` : ''}
+          </button>
           <button type="button" className="rack-btn" onClick={() => setShowGlobal(true)}>
             GLOBAL EQ &amp; AIR FEEL
           </button>
@@ -264,6 +274,13 @@ export const App: React.FC = () => {
         <AmpFaceplate katana={katana} />
         <SignalChain katana={katana} selected={selectedBlock} onSelect={setSelectedBlock} />
         <EffectInspector katana={katana} block={selectedBlock} />
+        {showLogs && (
+          <MidiLogsDeck
+            logs={katana.logs}
+            onClear={katana.clearLogs}
+            onClose={() => setShowLogs(false)}
+          />
+        )}
       </main>
 
       {showFlasher && <FirmwareFlasherModal host={katana.host} onClose={() => setShowFlasher(false)} />}

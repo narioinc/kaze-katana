@@ -4,6 +4,8 @@
 #include "power_mgr.h"
 #include "status_led.h"
 
+#include <stdarg.h>
+#include <stdio.h>
 #include <string.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
@@ -108,6 +110,59 @@ static void broadcast_status(void)
     }
 }
 
+void katana_proto_emit_log(uint8_t src, const char *fmt, ...)
+{
+    if (!s_broadcast_cb || !fmt) return;
+    uint8_t frame[142];
+    frame[0] = WS_OP_LOG;
+    frame[1] = src;
+
+    va_list args;
+    va_start(args, fmt);
+    int n = vsnprintf((char *)&frame[2], sizeof(frame) - 2, fmt, args);
+    va_end(args);
+
+    if (n <= 0) return;
+    size_t text_len = (size_t)n;
+    if (text_len > sizeof(frame) - 3) {
+        text_len = sizeof(frame) - 3;
+    }
+    s_broadcast_cb(frame, 2 + text_len);
+}
+
+static void format_sysex_summary(const uint8_t *data, size_t len, char *out, size_t out_len)
+{
+    if (len >= 14 && memcmp(data, ROLAND_PREFIX, sizeof(ROLAND_PREFIX)) == 0 &&
+        (data[7] == 0x11 || data[7] == 0x12)) {
+        const char *cmd = (data[7] == 0x12) ? "DT1" : "RQ1";
+        uint32_t addr = ((uint32_t)data[8] << 24) | ((uint32_t)data[9] << 16) |
+                        ((uint32_t)data[10] << 8) | (uint32_t)data[11];
+        size_t data_len = (len > 14) ? (len - 14) : 0;
+        int pos = snprintf(out, out_len, "%s %08lX", cmd, (unsigned long)addr);
+        if (pos > 0 && (size_t)pos < out_len && data_len > 0) {
+            pos += snprintf(out + pos, out_len - (size_t)pos, " [");
+            size_t show = data_len > 6 ? 6 : data_len;
+            for (size_t i = 0; i < show && (size_t)pos < out_len - 4; i++) {
+                pos += snprintf(out + pos, out_len - (size_t)pos, "%s%02X", i ? " " : "", data[12 + i]);
+            }
+            if (data_len > show && (size_t)pos < out_len - 6) {
+                pos += snprintf(out + pos, out_len - (size_t)pos, " +%uB", (unsigned)(data_len - show));
+            }
+            snprintf(out + pos, out_len - (size_t)pos, "]");
+        }
+        return;
+    }
+
+    int pos = snprintf(out, out_len, "SysEx (%uB)", (unsigned)len);
+    size_t show = len > 10 ? 10 : len;
+    for (size_t i = 0; i < show && pos > 0 && (size_t)pos < out_len - 4; i++) {
+        pos += snprintf(out + pos, out_len - (size_t)pos, " %02X", data[i]);
+    }
+    if (len > show && pos > 0 && (size_t)pos < out_len - 4) {
+        snprintf(out + pos, out_len - (size_t)pos, " ..");
+    }
+}
+
 void katana_proto_set_ble_state(uint8_t ble_state, const char *peer_name)
 {
     s_ble_state = ble_state;
@@ -115,6 +170,9 @@ void katana_proto_set_ble_state(uint8_t ble_state, const char *peer_name)
         strncpy(s_ble_name, peer_name, sizeof(s_ble_name) - 1);
         s_ble_name[sizeof(s_ble_name) - 1] = '\0';
     }
+    katana_proto_emit_log(KATANA_LOG_SYS, "BLE %s (%s)",
+                          ble_state == 1 ? "connected" : ble_state == 2 ? "disconnected (paused)" : "scanning",
+                          s_ble_name[0] ? s_ble_name : "none");
     broadcast_status();
 }
 
@@ -127,6 +185,7 @@ static void on_usb_state(bool connected)
 
     if (connected) {
         status_led_set_state(LED_STATE_READY);
+        katana_proto_emit_log(KATANA_LOG_SYS, "Katana USB connected");
         ESP_LOGI(TAG, "Katana connected; queuing Identity Request & Editor Mode enable");
         // 1. Universal Identity Request
         enqueue_sysex(IDENTITY_REQ, sizeof(IDENTITY_REQ));
@@ -137,6 +196,7 @@ static void on_usb_state(bool connected)
         s_editor_mode = true;
     } else {
         status_led_set_state(LED_STATE_WIFI_NO_USB);
+        katana_proto_emit_log(KATANA_LOG_SYS, "Katana USB disconnected");
         // Flush stale TX messages on disconnect
         if (s_tx_queue) {
             xQueueReset(s_tx_queue);
@@ -165,6 +225,7 @@ static void on_sysex_rx(const uint8_t *data, size_t len)
             ESP_LOGI(TAG, "Identified Roland/Boss Katana family (ver=0x%02X)", data[10]);
         }
         broadcast_status();
+        katana_proto_emit_log(KATANA_LOG_USB_RX, "Identity Reply (model=%u ver=0x%02X)", s_model, data[10]);
         return;
     }
 
@@ -179,6 +240,10 @@ static void on_sysex_rx(const uint8_t *data, size_t len)
             return;
         }
 
+        char summary[96];
+        format_sysex_summary(data, len, summary, sizeof(summary));
+        katana_proto_emit_log(KATANA_LOG_USB_RX, "%s", summary);
+
         if (s_broadcast_cb) {
             // Forward as compact binary frame: [WS_OP_PARAM_DATA][addr:4B][data:N]
             uint8_t frame[1 + KATANA_MAX_SYSEX_LEN];
@@ -191,6 +256,10 @@ static void on_sysex_rx(const uint8_t *data, size_t len)
 
     // 3. Any other SysEx -> forward raw
     if (s_broadcast_cb && len <= KATANA_MAX_SYSEX_LEN) {
+        char summary[96];
+        format_sysex_summary(data, len, summary, sizeof(summary));
+        katana_proto_emit_log(KATANA_LOG_USB_RX, "%s", summary);
+
         uint8_t frame[1 + KATANA_MAX_SYSEX_LEN];
         frame[0] = WS_OP_RAW_SYSEX;
         memcpy(&frame[1], data, len);
@@ -205,6 +274,9 @@ static void katana_tx_task(void *arg)
         if (xQueueReceive(s_tx_queue, &msg, portMAX_DELAY) == pdTRUE) {
             if (katana_usb_is_connected()) {
                 status_led_flash_activity();
+                char summary[96];
+                format_sysex_summary(msg.data, msg.len, summary, sizeof(summary));
+                katana_proto_emit_log(KATANA_LOG_USB_TX, "%s", summary);
                 esp_err_t err = katana_usb_send_sysex(msg.data, msg.len);
                 if (err != ESP_OK) {
                     status_led_flash_error();

@@ -18,6 +18,14 @@ extern "C" {
 #define WS_OP_ERROR       0x06  // S->C: [0x06][err_code]
 #define WS_OP_PING        0x07  // Both: [0x07][optional payload]
 #define WS_OP_BLE_CTRL    0x08  // C->S: [0x08][0=disconnect, 1=reconnect]
+#define WS_OP_LOG         0x09  // S->C: [0x09][log_src][UTF-8 text...]
+
+// Log source IDs for WS_OP_LOG
+#define KATANA_LOG_SYS    0x00
+#define KATANA_LOG_USB_TX 0x01
+#define KATANA_LOG_USB_RX 0x02
+#define KATANA_LOG_BLE_RX 0x03
+#define KATANA_LOG_FS     0x04
 
 // Katana model IDs reported in WS_OP_STATUS
 #define KATANA_MODEL_UNKNOWN 0x00
@@ -54,6 +62,11 @@ size_t katana_proto_build_status_frame(uint8_t *out_buf, size_t max_len);
  * @brief Update BLE-MIDI pedal connection state (0=scanning, 1=connected, 2=paused) and broadcast WS_OP_STATUS.
  */
 void katana_proto_set_ble_state(uint8_t ble_state, const char *peer_name);
+
+/**
+ * @brief Broadcast a compact live log line to connected WebSocket clients ([WS_OP_LOG][src][text]).
+ */
+void katana_proto_emit_log(uint8_t src, const char *fmt, ...);
 
 #ifdef __cplusplus
 }

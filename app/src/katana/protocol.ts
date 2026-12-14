@@ -10,7 +10,19 @@ export const WS_OP = {
   ERROR: 0x06,
   PING: 0x07,
   BLE_CTRL: 0x08,
+  LOG: 0x09,
 } as const;
+
+export type LogSource = 'SYS' | 'USB_TX' | 'USB_RX' | 'BLE_RX' | 'FS';
+
+const LOG_SOURCES: LogSource[] = ['SYS', 'USB_TX', 'USB_RX', 'BLE_RX', 'FS'];
+
+export interface LogEntry {
+  id: number;
+  time: string;
+  source: LogSource;
+  message: string;
+}
 
 export const KATANA_MODEL = {
   UNKNOWN: 0x00,
@@ -32,7 +44,8 @@ export type DecodedFrame =
   | { kind: 'param'; addr: number; data: Uint8Array }
   | { kind: 'raw'; sysex: Uint8Array }
   | { kind: 'error'; code: number }
-  | { kind: 'pong'; payload: Uint8Array };
+  | { kind: 'pong'; payload: Uint8Array }
+  | { kind: 'log'; source: LogSource; message: string };
 
 export function encodeSetParam(addr: number, data: Uint8Array | number[]): Uint8Array {
   const bytes = data instanceof Uint8Array ? data : Uint8Array.from(data);
@@ -104,6 +117,12 @@ export function decodeFrame(buf: ArrayBuffer): DecodedFrame | null {
       return { kind: 'error', code: bytes[1] ?? 0 };
     case WS_OP.PING:
       return { kind: 'pong', payload: bytes.slice(1) };
+    case WS_OP.LOG: {
+      if (bytes.length < 3) return null;
+      const source = LOG_SOURCES[bytes[1]] ?? 'SYS';
+      const message = new TextDecoder().decode(bytes.slice(2)).replace(/\0+$/, '');
+      return { kind: 'log', source, message };
+    }
     default:
       return null;
   }

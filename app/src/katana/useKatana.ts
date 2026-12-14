@@ -8,6 +8,8 @@ import {
   encodeQueryParam,
   encodeSetParam,
   KatanaStatus,
+  LogEntry,
+  LogSource,
 } from './protocol';
 import { ADDR, SYNC_BLOCKS } from './params';
 
@@ -32,6 +34,8 @@ export interface KatanaHook {
   queryBlock: (addr: number, size: number) => void;
   disconnectBle: () => void;
   reconnectBle: () => void;
+  logs: LogEntry[];
+  clearLogs: () => void;
 }
 
 const STORAGE_HOST_KEY = 'katana_bridge_host';
@@ -58,6 +62,18 @@ export function useKatana(): KatanaHook {
   });
   const [lastError, setLastError] = useState<string | null>(null);
   const [mem, setMem] = useState<Record<number, number>>({});
+  const [logs, setLogs] = useState<LogEntry[]>([]);
+  const nextLogId = useRef(1);
+
+  const appendLog = useCallback((source: LogSource, message: string) => {
+    const now = new Date();
+    const pad = (n: number, w = 2) => String(n).padStart(w, '0');
+    const time = `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}.${pad(now.getMilliseconds(), 3)}`;
+    const entry: LogEntry = { id: nextLogId.current++, time, source, message };
+    setLogs((prev) => (prev.length >= 250 ? [...prev.slice(-249), entry] : [...prev, entry]));
+  }, []);
+
+  const clearLogs = useCallback(() => setLogs([]), []);
 
   const wsRef = useRef<WebSocket | null>(null);
   const syncTimersRef = useRef<number[]>([]);
@@ -136,6 +152,7 @@ export function useKatana(): KatanaHook {
       ws.onopen = () => {
         if (wsRef.current !== ws) return;
         setConnState('connected');
+        appendLog('SYS', `Connected to ws://${h}/ws`);
         // Request current STATUS (USB + BLE pedal name) and auto-sync full live patch
         sendRaw(encodePing(1), ws);
         syncAll(ws);
@@ -163,6 +180,8 @@ export function useKatana(): KatanaHook {
             }
             return next;
           });
+        } else if (decoded.kind === 'log') {
+          appendLog(decoded.source, decoded.message);
         } else if (decoded.kind === 'error') {
           const msgs: Record<number, string> = {
             1: 'Invalid command frame',
@@ -313,5 +332,7 @@ export function useKatana(): KatanaHook {
     queryBlock,
     disconnectBle,
     reconnectBle,
+    logs,
+    clearLogs,
   };
 }
