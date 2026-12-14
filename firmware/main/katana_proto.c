@@ -87,7 +87,7 @@ size_t katana_proto_build_status_frame(uint8_t *out_buf, size_t max_len)
     out_buf[1] = s_usb_connected ? 1 : 0;
     out_buf[2] = s_model;
     out_buf[3] = s_editor_mode ? 1 : 0;
-    out_buf[4] = s_ble_state;
+    out_buf[4] = (uint8_t)((s_ble_state & 0x0F) | ((ble_midi_get_target() & 0x0F) << 4));
     size_t len = 5;
     if (s_ble_name[0] != '\0') {
         size_t nlen = strlen(s_ble_name);
@@ -346,8 +346,13 @@ uint8_t katana_proto_handle_ws_frame(const uint8_t *frame, size_t len)
         }
         if (frame[1] == 0) {
             ble_midi_disconnect();
-        } else {
+        } else if (frame[1] == 1) {
             ble_midi_reconnect();
+        } else if (frame[1] == 2 && len >= 3) {
+            ble_midi_set_target(frame[2]);
+            broadcast_status();
+        } else {
+            return KATANA_ERR_BAD_FRAME;
         }
         return 0;
     }

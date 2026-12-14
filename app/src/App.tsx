@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ADDR, CHANNELS } from './katana/params';
+import { BleTarget } from './katana/protocol';
 import { exportCurrentPatchTSL, importPatchTSL } from './katana/tsl';
 import { useKatana } from './katana/useKatana';
 import { AmpFaceplate } from './components/AmpFaceplate';
@@ -121,49 +122,67 @@ export const App: React.FC = () => {
         {/* Connection Bar */}
         <form className="conn-bar" onSubmit={handleHostSubmit}>
           {katana.connState === 'connected' && (
-            <button
-              type="button"
-              className={`ble-pill ${
-                katana.status.bleState === 2
-                  ? 'paused'
-                  : katana.status.bleState === 0
-                    ? 'scanning'
-                    : ''
-              }`}
-              onClick={() => {
-                if (katana.status.bleState === 1) {
-                  setShowBleConfirm(true);
-                } else if (katana.status.bleState === 2) {
-                  katana.reconnectBle();
-                  showToast(`Scanning for ${katana.status.bleName || 'BLE-MIDI pedal'}…`);
-                } else {
-                  katana.reconnectBle();
-                  showToast('Triggered immediate BLE-MIDI scan…');
-                }
-              }}
-              title={
-                katana.status.bleState === 1
-                  ? `Connected to ${katana.status.bleName || 'BLE-MIDI'} — click to disconnect`
-                  : katana.status.bleState === 2
-                    ? `BLE-MIDI paused — click to scan & reconnect`
-                    : `Scanning for BLE-MIDI pedals — click to scan immediately`
-              }
-            >
-              <span
-                className={`led-dot ${
-                  katana.status.bleState === 1
-                    ? 'led-blue'
+            <div className="ble-controls">
+              <select
+                className="ble-target-select"
+                aria-label="BLE MIDI pedal target"
+                value={katana.status.bleTarget}
+                onChange={(e) => {
+                  const target = Number(e.target.value) as BleTarget;
+                  katana.setBleTarget(target);
+                  const names = ['Any BLE-MIDI Pedal', 'Sonicake Pocket Control', 'M-VAVE Chocolate / Plus'];
+                  showToast(`BLE scan target: ${names[target]}`);
+                }}
+                title="Choose which Bluetooth MIDI foot controller to scan for"
+              >
+                <option value={0}>Any BLE-MIDI</option>
+                <option value={1}>Sonicake Pocket Control</option>
+                <option value={2}>M-VAVE Chocolate / Plus</option>
+              </select>
+              <button
+                type="button"
+                className={`ble-pill ${
+                  katana.status.bleState === 2
+                    ? 'paused'
                     : katana.status.bleState === 0
-                      ? 'led-amber'
+                      ? 'scanning'
                       : ''
                 }`}
-              />
-              {katana.status.bleState === 1
-                ? `BLE: ${katana.status.bleName || 'PEDAL'}`
-                : katana.status.bleState === 2
-                  ? `BLE: ${katana.status.bleName ? `${katana.status.bleName} ` : ''}(OFF)`
-                  : 'BLE: SCANNING…'}
-            </button>
+                onClick={() => {
+                  if (katana.status.bleState === 1) {
+                    setShowBleConfirm(true);
+                  } else if (katana.status.bleState === 2) {
+                    katana.reconnectBle();
+                    showToast(`Scanning for ${katana.status.bleName || 'BLE-MIDI pedal'}…`);
+                  } else {
+                    katana.reconnectBle();
+                    showToast('Triggered immediate BLE-MIDI scan…');
+                  }
+                }}
+                title={
+                  katana.status.bleState === 1
+                    ? `Connected to ${katana.status.bleName || 'BLE-MIDI'} — click to disconnect`
+                    : katana.status.bleState === 2
+                      ? `BLE-MIDI paused — click to scan & reconnect`
+                      : `Scanning for BLE-MIDI pedals — click to scan immediately`
+                }
+              >
+                <span
+                  className={`led-dot ${
+                    katana.status.bleState === 1
+                      ? 'led-blue'
+                      : katana.status.bleState === 0
+                        ? 'led-amber'
+                        : ''
+                  }`}
+                />
+                {katana.status.bleState === 1
+                  ? `BLE: ${katana.status.bleName || 'PEDAL'}`
+                  : katana.status.bleState === 2
+                    ? `BLE: ${katana.status.bleName ? `${katana.status.bleName} ` : ''}(OFF)`
+                    : 'BLE: SCANNING…'}
+              </button>
+            </div>
           )}
           <span
             className={`conn-led ${

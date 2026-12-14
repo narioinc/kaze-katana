@@ -30,11 +30,14 @@ export const KATANA_MODEL = {
   MKII: 0x02,
 } as const;
 
+export type BleTarget = 0 | 1 | 2; // 0=Any, 1=Sonicake Pocket Control, 2=M-VAVE Chocolate / Plus
+
 export interface KatanaStatus {
   usbConnected: boolean;
   model: number;
   editorMode: boolean;
   bleState: 0 | 1 | 2;
+  bleTarget: BleTarget;
   bleConnected: boolean;
   bleName: string;
 }
@@ -81,6 +84,10 @@ export function encodeBleCtrl(connect: boolean): Uint8Array {
   return new Uint8Array([WS_OP.BLE_CTRL, connect ? 1 : 0]);
 }
 
+export function encodeBleTarget(target: BleTarget): Uint8Array {
+  return new Uint8Array([WS_OP.BLE_CTRL, 2, target]);
+}
+
 export function decodeFrame(buf: ArrayBuffer): DecodedFrame | null {
   const bytes = new Uint8Array(buf);
   if (bytes.length < 1) return null;
@@ -88,8 +95,11 @@ export function decodeFrame(buf: ArrayBuffer): DecodedFrame | null {
   switch (bytes[0]) {
     case WS_OP.STATUS: {
       if (bytes.length < 4) return null;
-      const rawBle = bytes.length >= 5 ? bytes[4] : 0;
-      const bleState: 0 | 1 | 2 = rawBle === 1 ? 1 : rawBle === 2 ? 2 : 0;
+      const rawByte4 = bytes.length >= 5 ? bytes[4] : 0;
+      const rawState = rawByte4 & 0x0f;
+      const rawTarget = (rawByte4 >> 4) & 0x0f;
+      const bleState: 0 | 1 | 2 = rawState === 1 ? 1 : rawState === 2 ? 2 : 0;
+      const bleTarget: BleTarget = rawTarget === 1 ? 1 : rawTarget === 2 ? 2 : 0;
       return {
         kind: 'status',
         status: {
@@ -97,6 +107,7 @@ export function decodeFrame(buf: ArrayBuffer): DecodedFrame | null {
           model: bytes[2],
           editorMode: bytes[3] !== 0,
           bleState,
+          bleTarget,
           bleConnected: bleState === 1,
           bleName:
             bytes.length > 5

@@ -7,8 +7,10 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
+#include <strings.h>
 #include "esp_log.h"
 #include "esp_timer.h"
+#include "nvs.h"
 #include "nimble/nimble_port.h"
 #include "nimble/nimble_port_freertos.h"
 #include "host/ble_hs.h"
@@ -31,6 +33,7 @@ static const ble_uuid128_t BLE_MIDI_CHR_UUID = BLE_UUID128_INIT(
 static uint8_t s_own_addr_type = 0;
 static volatile bool s_connected = false;
 static volatile bool s_auto_scan = true;
+static volatile uint8_t s_ble_target = BLE_TARGET_ANY;
 static esp_timer_handle_t s_scan_backoff_timer = NULL;
 
 // Duty-cycled BLE scanning: 5s burst, then 15s radio-off pause when no pedal is found
@@ -484,6 +487,59 @@ static int on_mtu_exchange(uint16_t conn_handle, const struct ble_gatt_error *er
     return 0;
 }
 
+static bool str_contains_ci(const char *hay, const char *needle)
+{
+    if (!hay || !needle || !*needle) return false;
+    size_t nlen = strlen(needle);
+    for (; *hay; hay++) {
+        if (strncasecmp(hay, needle, nlen) == 0) return true;
+    }
+    return false;
+}
+
+static bool is_mvave_name(const char *name)
+{
+    return str_contains_ci(name, "chocolate") ||
+           str_contains_ci(name, "footctrl") ||
+           str_contains_ci(name, "m-vave") ||
+           str_contains_ci(name, "mvave") ||
+           str_contains_ci(name, "sinco") ||
+           str_contains_ci(name, "cubesuite");
+}
+
+static bool is_pocket_control_name(const char *name)
+{
+    return str_contains_ci(name, "pocket") ||
+           str_contains_ci(name, "qct") ||
+           str_contains_ci(name, "sonicake");
+}
+
+static bool peer_matches_target(const char *adv_name)
+{
+    uint8_t tgt = s_ble_target;
+    if (tgt == BLE_TARGET_ANY) return true;
+    if (tgt == BLE_TARGET_POCKET_CONTROL) {
+        // Pocket Control often omits name in primary ADV (only BLE-MIDI UUID); reject M-VAVE names
+        if (!adv_name || adv_name[0] == '\0') return true;
+        if (is_mvave_name(adv_name)) return false;
+        return is_pocket_control_name(adv_name) || strcasecmp(adv_name, "BLE-MIDI") == 0;
+    }
+    if (tgt == BLE_TARGET_MVAVE_CHOCOLATE) {
+        if (!adv_name || adv_name[0] == '\0') return false;
+        return is_mvave_name(adv_name);
+    }
+    return true;
+}
+
+static const char *target_label(uint8_t target)
+{
+    switch (target) {
+        case BLE_TARGET_POCKET_CONTROL:  return "Pocket Control";
+        case BLE_TARGET_MVAVE_CHOCOLATE: return "M-VAVE Chocolate";
+        default:                         return "Any BLE-MIDI";
+    }
+}
+
 static int gap_event_cb(struct ble_gap_event *event, void *arg)
 {
     switch (event->type) {
@@ -493,10 +549,20 @@ static int gap_event_cb(struct ble_gap_event *event, void *arg)
                 return 0;
             }
             if (adv_has_ble_midi_svc(&fields)) {
+                char adv_name[32] = {0};
                 if (fields.name && fields.name_len > 0) {
-                    size_t n = fields.name_len < sizeof(s_peer_name) - 1 ? fields.name_len : sizeof(s_peer_name) - 1;
-                    memcpy(s_peer_name, fields.name, n);
-                    s_peer_name[n] = '\0';
+                    size_t n = fields.name_len < sizeof(adv_name) - 1 ? fields.name_len : sizeof(adv_name) - 1;
+                    memcpy(adv_name, fields.name, n);
+                    adv_name[n] = '\0';
+                }
+                if (!peer_matches_target(adv_name)) {
+                    return 0;
+                }
+                if (adv_name[0] != '\0') {
+                    strncpy(s_peer_name, adv_name, sizeof(s_peer_name) - 1);
+                    s_peer_name[sizeof(s_peer_name) - 1] = '\0';
+                } else if (s_ble_target == BLE_TARGET_POCKET_CONTROL) {
+                    strncpy(s_peer_name, "Pocket Control", sizeof(s_peer_name) - 1);
                 } else {
                     strncpy(s_peer_name, "BLE-MIDI", sizeof(s_peer_name) - 1);
                 }
@@ -659,6 +725,18 @@ static void nimble_host_task(void *param)
 esp_err_t ble_midi_init(ble_midi_state_cb_t state_cb)
 {
     s_state_cb = state_cb;
+
+    // Load saved BLE target profile from NVS
+    nvs_handle_t nvs;
+    if (nvs_open("ble_cfg", NVS_READONLY, &nvs) == ESP_OK) {
+        uint8_t saved = BLE_TARGET_ANY;
+        if (nvs_get_u8(nvs, "target", &saved) == ESP_OK && saved <= BLE_TARGET_MVAVE_CHOCOLATE) {
+            s_ble_target = saved;
+        }
+        nvs_close(nvs);
+    }
+    ESP_LOGI(TAG, "BLE-MIDI target profile: %s (%u)", target_label(s_ble_target), s_ble_target);
+
     const esp_timer_create_args_t targs = {
         .callback = scan_backoff_cb,
         .name = "ble_scan_pause",
@@ -712,6 +790,40 @@ void ble_midi_reconnect(void)
     s_auto_scan = true;
     if (!s_connected) {
         if (s_state_cb) s_state_cb(BLE_STATE_SCANNING, s_peer_name);
+        start_scan();
+    }
+}
+
+uint8_t ble_midi_get_target(void)
+{
+    return s_ble_target;
+}
+
+void ble_midi_set_target(uint8_t target)
+{
+    if (target > BLE_TARGET_MVAVE_CHOCOLATE) {
+        target = BLE_TARGET_ANY;
+    }
+    s_ble_target = target;
+    nvs_handle_t nvs;
+    if (nvs_open("ble_cfg", NVS_READWRITE, &nvs) == ESP_OK) {
+        nvs_set_u8(nvs, "target", target);
+        nvs_commit(nvs);
+        nvs_close(nvs);
+    }
+    ESP_LOGI(TAG, "BLE-MIDI target changed -> %s (%u)", target_label(target), target);
+    katana_proto_emit_log(KATANA_LOG_SYS, "BLE target -> %s", target_label(target));
+
+    s_auto_scan = true;
+    s_peer_name[0] = '\0';
+    if (s_scan_backoff_timer) {
+        esp_timer_stop(s_scan_backoff_timer);
+    }
+    ble_gap_disc_cancel();
+    if (s_connected && s_conn_handle != BLE_HS_CONN_HANDLE_NONE) {
+        ble_gap_terminate(s_conn_handle, BLE_ERR_REM_USER_CONN_TERM);
+    } else {
+        if (s_state_cb) s_state_cb(BLE_STATE_SCANNING, "");
         start_scan();
     }
 }

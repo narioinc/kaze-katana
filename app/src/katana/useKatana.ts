@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  BleTarget,
   decode2x7,
   decodeFrame,
   encode2x7,
   encodeBleCtrl,
+  encodeBleTarget,
   encodePing,
   encodeQueryParam,
   encodeSetParam,
@@ -34,6 +36,7 @@ export interface KatanaHook {
   queryBlock: (addr: number, size: number) => void;
   disconnectBle: () => void;
   reconnectBle: () => void;
+  setBleTarget: (target: BleTarget) => void;
   logs: LogEntry[];
   clearLogs: () => void;
 }
@@ -57,6 +60,7 @@ export function useKatana(): KatanaHook {
     model: 0,
     editorMode: false,
     bleState: 0,
+    bleTarget: 0,
     bleConnected: false,
     bleName: '',
   });
@@ -111,6 +115,14 @@ export function useKatana(): KatanaHook {
   const reconnectBle = useCallback(() => {
     sendRaw(encodeBleCtrl(true));
   }, [sendRaw]);
+
+  const setBleTarget = useCallback(
+    (target: BleTarget) => {
+      setStatus((prev) => ({ ...prev, bleTarget: target }));
+      sendRaw(encodeBleTarget(target));
+    },
+    [sendRaw]
+  );
 
   const syncAll = useCallback(
     (socket?: WebSocket | null) => {
@@ -332,6 +344,7 @@ export function useKatana(): KatanaHook {
     queryBlock,
     disconnectBle,
     reconnectBle,
+    setBleTarget,
     logs,
     clearLogs,
   };
