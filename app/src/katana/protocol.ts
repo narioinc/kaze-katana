@@ -9,6 +9,7 @@ export const WS_OP = {
   STATUS: 0x05,
   ERROR: 0x06,
   PING: 0x07,
+  BLE_CTRL: 0x08,
 } as const;
 
 export const KATANA_MODEL = {
@@ -21,6 +22,7 @@ export interface KatanaStatus {
   usbConnected: boolean;
   model: number;
   editorMode: boolean;
+  bleState: 0 | 1 | 2;
   bleConnected: boolean;
   bleName: string;
 }
@@ -62,26 +64,34 @@ export function encodePing(seq = 0): Uint8Array {
   return new Uint8Array([WS_OP.PING, (seq >>> 8) & 0xff, seq & 0xff]);
 }
 
+export function encodeBleCtrl(connect: boolean): Uint8Array {
+  return new Uint8Array([WS_OP.BLE_CTRL, connect ? 1 : 0]);
+}
+
 export function decodeFrame(buf: ArrayBuffer): DecodedFrame | null {
   const bytes = new Uint8Array(buf);
   if (bytes.length < 1) return null;
 
   switch (bytes[0]) {
-    case WS_OP.STATUS:
+    case WS_OP.STATUS: {
       if (bytes.length < 4) return null;
+      const rawBle = bytes.length >= 5 ? bytes[4] : 0;
+      const bleState: 0 | 1 | 2 = rawBle === 1 ? 1 : rawBle === 2 ? 2 : 0;
       return {
         kind: 'status',
         status: {
           usbConnected: bytes[1] !== 0,
           model: bytes[2],
           editorMode: bytes[3] !== 0,
-          bleConnected: bytes.length >= 5 ? bytes[4] !== 0 : false,
+          bleState,
+          bleConnected: bleState === 1,
           bleName:
             bytes.length > 5
               ? new TextDecoder().decode(bytes.slice(5)).replace(/\0+$/, '')
               : '',
         },
       };
+    }
     case WS_OP.PARAM_DATA: {
       if (bytes.length < 5) return null;
       const addr =

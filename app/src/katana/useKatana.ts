@@ -3,6 +3,7 @@ import {
   decode2x7,
   decodeFrame,
   encode2x7,
+  encodeBleCtrl,
   encodePing,
   encodeQueryParam,
   encodeSetParam,
@@ -29,6 +30,8 @@ export interface KatanaHook {
   setPatchName: (name: string) => void;
   selectChannel: (chId: number) => void;
   queryBlock: (addr: number, size: number) => void;
+  disconnectBle: () => void;
+  reconnectBle: () => void;
 }
 
 const STORAGE_HOST_KEY = 'katana_bridge_host';
@@ -49,6 +52,7 @@ export function useKatana(): KatanaHook {
     usbConnected: false,
     model: 0,
     editorMode: false,
+    bleState: 0,
     bleConnected: false,
     bleName: '',
   });
@@ -83,6 +87,14 @@ export function useKatana(): KatanaHook {
     },
     [sendRaw]
   );
+
+  const disconnectBle = useCallback(() => {
+    sendRaw(encodeBleCtrl(false));
+  }, [sendRaw]);
+
+  const reconnectBle = useCallback(() => {
+    sendRaw(encodeBleCtrl(true));
+  }, [sendRaw]);
 
   const syncAll = useCallback(
     (socket?: WebSocket | null) => {
@@ -299,5 +311,7 @@ export function useKatana(): KatanaHook {
     setPatchName,
     selectChannel,
     queryBlock,
+    disconnectBle,
+    reconnectBle,
   };
 }

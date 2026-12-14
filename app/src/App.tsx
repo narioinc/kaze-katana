@@ -14,6 +14,7 @@ export const App: React.FC = () => {
   const [showFlasher, setShowFlasher] = useState(false);
   const [showSave, setShowSave] = useState(false);
   const [showGlobal, setShowGlobal] = useState(false);
+  const [showBleConfirm, setShowBleConfirm] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [hostInput, setHostInput] = useState(katana.host);
   const [editingName, setEditingName] = useState(false);
@@ -117,14 +118,52 @@ export const App: React.FC = () => {
 
         {/* Connection Bar */}
         <form className="conn-bar" onSubmit={handleHostSubmit}>
-          {katana.status.bleConnected && (
-            <span
-              className="ble-pill"
-              title={`Bluetooth MIDI pedal connected: ${katana.status.bleName || 'BLE-MIDI'}`}
+          {(katana.status.bleState === 1 ||
+            katana.status.bleState === 2 ||
+            (katana.status.bleState === 0 && katana.status.bleName)) && (
+            <button
+              type="button"
+              className={`ble-pill ${
+                katana.status.bleState === 2
+                  ? 'paused'
+                  : katana.status.bleState === 0
+                    ? 'scanning'
+                    : ''
+              }`}
+              disabled={katana.connState !== 'connected'}
+              onClick={() => {
+                if (katana.status.bleState === 1) {
+                  setShowBleConfirm(true);
+                } else if (katana.status.bleState === 2) {
+                  katana.reconnectBle();
+                  showToast(`Reconnecting to ${katana.status.bleName || 'BLE-MIDI pedal'}…`);
+                } else {
+                  katana.disconnectBle();
+                }
+              }}
+              title={
+                katana.status.bleState === 1
+                  ? `Connected to ${katana.status.bleName || 'BLE-MIDI'} — click to disconnect`
+                  : katana.status.bleState === 2
+                    ? `Disconnected from ${katana.status.bleName || 'BLE-MIDI'} — click to reconnect`
+                    : `Scanning for ${katana.status.bleName || 'BLE-MIDI'}…`
+              }
             >
-              <span className="led-dot led-blue" />
-              BLE: {katana.status.bleName || 'PEDAL'}
-            </span>
+              <span
+                className={`led-dot ${
+                  katana.status.bleState === 1
+                    ? 'led-blue'
+                    : katana.status.bleState === 0
+                      ? 'led-amber'
+                      : ''
+                }`}
+              />
+              {katana.status.bleState === 1
+                ? `BLE: ${katana.status.bleName || 'PEDAL'}`
+                : katana.status.bleState === 2
+                  ? `BLE: ${katana.status.bleName || 'PEDAL'} (OFF)`
+                  : 'BLE: SCANNING…'}
+            </button>
           )}
           <span
             className={`conn-led ${
@@ -230,6 +269,46 @@ export const App: React.FC = () => {
       {showFlasher && <FirmwareFlasherModal host={katana.host} onClose={() => setShowFlasher(false)} />}
       {showSave && <SavePatchModal katana={katana} onClose={() => setShowSave(false)} />}
       {showGlobal && <GlobalSettingsModal katana={katana} onClose={() => setShowGlobal(false)} />}
+      {showBleConfirm && (
+        <div className="modal-backdrop" onClick={() => setShowBleConfirm(false)}>
+          <div className="chain-modal confirm-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3 className="modal-title">DISCONNECT BLE-MIDI PEDAL</h3>
+              <button
+                type="button"
+                className="rack-btn"
+                onClick={() => setShowBleConfirm(false)}
+              >
+                ✕
+              </button>
+            </div>
+            <p className="confirm-body">
+              Disconnect from <strong>{katana.status.bleName || 'BLE-MIDI controller'}</strong>?
+              Auto-connect will stay paused until you click the BLE button again.
+            </p>
+            <div className="modal-actions">
+              <button
+                type="button"
+                className="rack-btn"
+                onClick={() => setShowBleConfirm(false)}
+              >
+                CANCEL
+              </button>
+              <button
+                type="button"
+                className="rack-btn danger"
+                onClick={() => {
+                  katana.disconnectBle();
+                  setShowBleConfirm(false);
+                  showToast(`Disconnected ${katana.status.bleName || 'BLE-MIDI pedal'}`);
+                }}
+              >
+                DISCONNECT
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

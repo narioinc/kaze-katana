@@ -1,4 +1,5 @@
 #include "katana_proto.h"
+#include "ble_midi.h"
 #include "katana_usb.h"
 #include "status_led.h"
 
@@ -28,7 +29,7 @@ static katana_proto_ws_broadcast_cb_t s_broadcast_cb;
 static volatile bool s_usb_connected = false;
 static volatile uint8_t s_model = KATANA_MODEL_UNKNOWN;
 static volatile bool s_editor_mode = false;
-static volatile bool s_ble_connected = false;
+static volatile uint8_t s_ble_state = 0; // 0=scanning, 1=connected, 2=disconnected/paused
 static char s_ble_name[32] = {0};
 
 static uint8_t roland_checksum(const uint8_t *bytes, size_t len)
@@ -83,9 +84,9 @@ size_t katana_proto_build_status_frame(uint8_t *out_buf, size_t max_len)
     out_buf[1] = s_usb_connected ? 1 : 0;
     out_buf[2] = s_model;
     out_buf[3] = s_editor_mode ? 1 : 0;
-    out_buf[4] = s_ble_connected ? 1 : 0;
+    out_buf[4] = s_ble_state;
     size_t len = 5;
-    if (s_ble_connected && s_ble_name[0] != '\0') {
+    if (s_ble_name[0] != '\0') {
         size_t nlen = strlen(s_ble_name);
         if (len + nlen > max_len) nlen = max_len - len;
         memcpy(&out_buf[len], s_ble_name, nlen);
@@ -106,14 +107,12 @@ static void broadcast_status(void)
     }
 }
 
-void katana_proto_set_ble_state(bool connected, const char *peer_name)
+void katana_proto_set_ble_state(uint8_t ble_state, const char *peer_name)
 {
-    s_ble_connected = connected;
-    if (connected && peer_name) {
+    s_ble_state = ble_state;
+    if (peer_name && peer_name[0] != '\0') {
         strncpy(s_ble_name, peer_name, sizeof(s_ble_name) - 1);
         s_ble_name[sizeof(s_ble_name) - 1] = '\0';
-    } else {
-        s_ble_name[0] = '\0';
     }
     broadcast_status();
 }
@@ -265,6 +264,18 @@ uint8_t katana_proto_handle_ws_frame(const uint8_t *frame, size_t len)
         }
         esp_err_t err = enqueue_sysex(&frame[1], len - 1);
         return (err == ESP_OK) ? 0 : KATANA_ERR_QUEUE_FULL;
+    }
+
+    if (op == WS_OP_BLE_CTRL) {
+        if (len < 2) {
+            return KATANA_ERR_BAD_FRAME;
+        }
+        if (frame[1] == 0) {
+            ble_midi_disconnect();
+        } else {
+            ble_midi_reconnect();
+        }
+        return 0;
     }
 
     return KATANA_ERR_BAD_FRAME;

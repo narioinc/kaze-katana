@@ -25,12 +25,19 @@ extern "C" {
  *   CC 11     -> Pedal FX Wah Position (0..127 -> 0..100)
  *   SysEx     -> Forwarded raw (F0..F7) to Katana
  */
-typedef void (*ble_midi_state_cb_t)(bool connected, const char *peer_name);
+// BLE state reported in WS_OP_STATUS byte 4
+#define BLE_STATE_SCANNING     0
+#define BLE_STATE_CONNECTED    1
+#define BLE_STATE_DISCONNECTED 2  // Manually disconnected by user (scan paused)
+
+typedef void (*ble_midi_state_cb_t)(uint8_t ble_state, const char *peer_name);
 
 esp_err_t ble_midi_init(ble_midi_state_cb_t state_cb);
 
 bool ble_midi_is_connected(void);
 void ble_midi_get_peer_name(char *out, size_t max_len);
+void ble_midi_disconnect(void);
+void ble_midi_reconnect(void);
 
 #ifdef __cplusplus
 }

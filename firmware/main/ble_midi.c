@@ -28,6 +28,7 @@ static const ble_uuid128_t BLE_MIDI_CHR_UUID = BLE_UUID128_INIT(
 
 static uint8_t s_own_addr_type = 0;
 static volatile bool s_connected = false;
+static volatile bool s_auto_scan = true;
 static uint16_t s_conn_handle = BLE_HS_CONN_HANDLE_NONE;
 static uint16_t s_svc_end_handle = 0;
 static uint16_t s_midi_val_handle = 0;
@@ -269,24 +270,28 @@ static int gap_event_cb(struct ble_gap_event *event, void *arg)
                 s_in_sysex = false;
                 s_sysex_len = 0;
                 ESP_LOGI(TAG, "BLE-MIDI pedal '%s' connected (handle=%u)", s_peer_name, s_conn_handle);
-                if (s_state_cb) s_state_cb(true, s_peer_name);
+                if (s_state_cb) s_state_cb(BLE_STATE_CONNECTED, s_peer_name);
                 ble_gattc_disc_svc_by_uuid(s_conn_handle, &BLE_MIDI_SVC_UUID.u, on_svc_disc, NULL);
             } else {
-                ESP_LOGW(TAG, "BLE-MIDI connect failed (status=%d), resuming scan", event->connect.status);
-                start_scan();
+                ESP_LOGW(TAG, "BLE-MIDI connect failed (status=%d)", event->connect.status);
+                if (s_auto_scan) start_scan();
             }
             return 0;
 
         case BLE_GAP_EVENT_DISCONNECT:
-            ESP_LOGI(TAG, "BLE-MIDI pedal disconnected (reason=%d), resuming scan", event->disconnect.reason);
+            ESP_LOGI(TAG, "BLE-MIDI pedal disconnected (reason=%d, auto_scan=%d)",
+                     event->disconnect.reason, s_auto_scan ? 1 : 0);
             s_connected = false;
             s_conn_handle = BLE_HS_CONN_HANDLE_NONE;
             s_midi_val_handle = 0;
             s_in_sysex = false;
             s_sysex_len = 0;
-            s_peer_name[0] = '\0';
-            if (s_state_cb) s_state_cb(false, "");
-            start_scan();
+            if (s_auto_scan) {
+                if (s_state_cb) s_state_cb(BLE_STATE_SCANNING, s_peer_name);
+                start_scan();
+            } else {
+                if (s_state_cb) s_state_cb(BLE_STATE_DISCONNECTED, s_peer_name);
+            }
             return 0;
 
         case BLE_GAP_EVENT_NOTIFY_RX: {
@@ -301,7 +306,7 @@ static int gap_event_cb(struct ble_gap_event *event, void *arg)
         }
 
         case BLE_GAP_EVENT_DISC_COMPLETE:
-            if (!s_connected) {
+            if (!s_connected && s_auto_scan) {
                 start_scan();
             }
             return 0;
@@ -362,4 +367,26 @@ void ble_midi_get_peer_name(char *out, size_t max_len)
     if (!out || max_len == 0) return;
     strncpy(out, s_peer_name, max_len - 1);
     out[max_len - 1] = '\0';
+}
+
+void ble_midi_disconnect(void)
+{
+    ESP_LOGI(TAG, "User requested BLE-MIDI disconnect (pausing auto-scan)");
+    s_auto_scan = false;
+    ble_gap_disc_cancel();
+    if (s_connected && s_conn_handle != BLE_HS_CONN_HANDLE_NONE) {
+        ble_gap_terminate(s_conn_handle, BLE_ERR_REM_USER_CONN_TERM);
+    } else if (s_state_cb) {
+        s_state_cb(BLE_STATE_DISCONNECTED, s_peer_name);
+    }
+}
+
+void ble_midi_reconnect(void)
+{
+    ESP_LOGI(TAG, "User requested BLE-MIDI reconnect (resuming auto-scan)");
+    s_auto_scan = true;
+    if (!s_connected) {
+        if (s_state_cb) s_state_cb(BLE_STATE_SCANNING, s_peer_name);
+        start_scan();
+    }
 }

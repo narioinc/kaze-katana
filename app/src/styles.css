@@ -257,6 +257,65 @@ body,
   font-weight: 700;
   padding: 5px 8px;
   white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s, color 0.15s;
+}
+
+.ble-pill:hover:not(:disabled) {
+  border-color: #38bdf8;
+  background: #152b3d;
+  color: #e0f2fe;
+}
+
+.ble-pill.paused {
+  background: var(--bg-panel-raised);
+  border-color: var(--border-strong);
+  color: var(--text-muted);
+}
+
+.ble-pill.paused:hover:not(:disabled) {
+  border-color: var(--amber);
+  color: var(--text-primary);
+}
+
+.ble-pill.scanning {
+  background: #231d12;
+  border-color: #6b4f1d;
+  color: #fcd34d;
+}
+
+.ble-pill:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.confirm-modal {
+  max-width: 420px;
+}
+
+.confirm-body {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-secondary, #cbd5e1);
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.rack-btn.danger {
+  background: #3b1518;
+  border-color: #8f2d36;
+  color: #fecaca;
+}
+
+.rack-btn.danger:hover:not(:disabled) {
+  background: #4f1c20;
+  border-color: #ef4444;
+  color: #fff;
 }
 
 .release-notes-box {

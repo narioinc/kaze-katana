@@ -17,6 +17,7 @@ extern "C" {
 #define WS_OP_STATUS      0x05  // S->C: [0x05][usb_conn][model][editor_mode]
 #define WS_OP_ERROR       0x06  // S->C: [0x06][err_code]
 #define WS_OP_PING        0x07  // Both: [0x07][optional payload]
+#define WS_OP_BLE_CTRL    0x08  // C->S: [0x08][0=disconnect, 1=reconnect]
 
 // Katana model IDs reported in WS_OP_STATUS
 #define KATANA_MODEL_UNKNOWN 0x00
@@ -50,9 +51,9 @@ uint8_t katana_proto_handle_ws_frame(const uint8_t *frame, size_t len);
 size_t katana_proto_build_status_frame(uint8_t *out_buf, size_t max_len);
 
 /**
- * @brief Update BLE-MIDI pedal connection state and broadcast WS_OP_STATUS.
+ * @brief Update BLE-MIDI pedal connection state (0=scanning, 1=connected, 2=paused) and broadcast WS_OP_STATUS.
  */
-void katana_proto_set_ble_state(bool connected, const char *peer_name);
+void katana_proto_set_ble_state(uint8_t ble_state, const char *peer_name);
 
 #ifdef __cplusplus
 }
