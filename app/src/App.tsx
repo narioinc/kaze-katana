@@ -120,9 +120,7 @@ export const App: React.FC = () => {
 
         {/* Connection Bar */}
         <form className="conn-bar" onSubmit={handleHostSubmit}>
-          {(katana.status.bleState === 1 ||
-            katana.status.bleState === 2 ||
-            (katana.status.bleState === 0 && katana.status.bleName)) && (
+          {katana.connState === 'connected' && (
             <button
               type="button"
               className={`ble-pill ${
@@ -132,23 +130,23 @@ export const App: React.FC = () => {
                     ? 'scanning'
                     : ''
               }`}
-              disabled={katana.connState !== 'connected'}
               onClick={() => {
                 if (katana.status.bleState === 1) {
                   setShowBleConfirm(true);
                 } else if (katana.status.bleState === 2) {
                   katana.reconnectBle();
-                  showToast(`Reconnecting to ${katana.status.bleName || 'BLE-MIDI pedal'}…`);
+                  showToast(`Scanning for ${katana.status.bleName || 'BLE-MIDI pedal'}…`);
                 } else {
-                  katana.disconnectBle();
+                  katana.reconnectBle();
+                  showToast('Triggered immediate BLE-MIDI scan…');
                 }
               }}
               title={
                 katana.status.bleState === 1
                   ? `Connected to ${katana.status.bleName || 'BLE-MIDI'} — click to disconnect`
                   : katana.status.bleState === 2
-                    ? `Disconnected from ${katana.status.bleName || 'BLE-MIDI'} — click to reconnect`
-                    : `Scanning for ${katana.status.bleName || 'BLE-MIDI'}…`
+                    ? `BLE-MIDI paused — click to scan & reconnect`
+                    : `Scanning for BLE-MIDI pedals — click to scan immediately`
               }
             >
               <span
@@ -163,7 +161,7 @@ export const App: React.FC = () => {
               {katana.status.bleState === 1
                 ? `BLE: ${katana.status.bleName || 'PEDAL'}`
                 : katana.status.bleState === 2
-                  ? `BLE: ${katana.status.bleName || 'PEDAL'} (OFF)`
+                  ? `BLE: ${katana.status.bleName ? `${katana.status.bleName} ` : ''}(OFF)`
                   : 'BLE: SCANNING…'}
             </button>
           )}
