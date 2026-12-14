@@ -9,6 +9,7 @@ const config: Config = {
 
   url: 'https://narioinc.github.io',
   baseUrl: '/kaze-katana/',
+  trailingSlash: false,
 
   organizationName: 'narioinc',
   projectName: 'kaze-katana',

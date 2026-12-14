@@ -10,6 +10,11 @@
   <i>"Kaze" (風, wind) meets Katana — cut the USB cable, pair your Bluetooth MIDI foot controller directly to your amp, and edit patches wirelessly from any phone, tablet, or PC.</i>
 </p>
 
+<p align="center">
+  <a href="https://narioinc.github.io/kaze-katana/"><b>Full Documentation &amp; Guides (narioinc.github.io/kaze-katana)</b></a> ·
+  <a href="https://github.com/narioinc/kaze-katana/releases"><b>Firmware Releases</b></a>
+</p>
+
 ---
 
 ## Wireless Bluetooth MIDI Foot Controllers (Hands-Free Gig Control)
