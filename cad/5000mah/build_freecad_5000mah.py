@@ -263,6 +263,9 @@ def build_lid():
         lid = lid.cut(cyl(BOSS_CLR, LID_T + LIP_H + 2.0, bx, by, BASE_H - LIP_H - 1.0))
         lid = lid.cut(cyl(BOSS_CBORE, BOSS_CB_D + 0.2, bx, by, BASE_H + LID_T - BOSS_CB_D))
 
+    # Upper half + 45° outer chamfer of ESP32 dual USB-C window (prevents lid from blocking thick cables)
+    lid = lid.cut(pill_y(ESP_DUAL_CX, ESP_USB_Z, ESP_DUAL_W, USBC_H, WALL + 1.2))
+
     # Soft compliant U-shaped cantilever flexure buttons
     for by in (BTN1_Y, BTN2_Y):
         lid = lid.cut(box(13.2, 0.8, LID_T + 1.0, BTN1_X - 10.5, by - 2.4, BASE_H - 0.5))

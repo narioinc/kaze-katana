@@ -348,6 +348,9 @@ module enclosure_lid() {
                 cylinder(d = BOSS_CBORE, h = BOSS_CB_D + 0.2);
         }
 
+        // Upper half + 45° outer chamfer of ESP32 dual USB-C window (prevents lid from blocking thick cables)
+        pill_cutout_y(ESP_DUAL_CX, ESP_USB_Z - BASE_H, ESP_DUAL_W, USBC_H, WALL + 1.2);
+
         // Soft compliant U-shaped cantilever flexure buttons (12.5 mm arm, 1.0 mm thinned hinge, 0.8 mm kerf)
         for (by = [BTN1_Y, BTN2_Y]) {
             // Top & bottom horizontal slots (12.5 mm long -> ~35x softer than old 7.5 mm x 2.0 mm beam)
