@@ -203,6 +203,11 @@ static int parse_ble_midi_packet(const uint8_t *data, size_t len)
             continue;
         }
 
+        // Stop on trailing 0x00 padding bytes (e.g. fixed-length BLE-MIDI packets from Pocket Control)
+        if (running_status != 0 && data[i] == 0x00) {
+            break;
+        }
+
         // Standard BLE-MIDI: [ts_low >= 0x80][status >= 0x80][data...]
         // Also handle devices that omit ts_low on the first message: [header][status >= 0x80][data...]
         if (data[i] & 0x80) {
