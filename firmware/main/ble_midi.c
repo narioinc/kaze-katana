@@ -498,8 +498,14 @@ static int gap_event_cb(struct ble_gap_event *event, void *arg)
             return 0;
         }
 
-        case BLE_GAP_EVENT_CONNECT:
-            if (event->connect.status == 0) {
+        case BLE_GAP_EVENT_CONNECT: {
+            struct ble_gap_conn_desc desc;
+            bool conn_found = (ble_gap_conn_find(event->connect.conn_handle, &desc) == 0);
+            // ESP-IDF v6.1 NimBLE passes ev->status = BLE_ERR_UNSUPP_REM_FEATURE (26)
+            // when a minimal BLE Central (like Sonicake Pocket Control) doesn't support
+            // LE Read Remote Features, even though the BLE link itself IS connected!
+            if (event->connect.status == 0 ||
+                (event->connect.status == BLE_ERR_UNSUPP_REM_FEATURE && conn_found)) {
                 s_conn_handle = event->connect.conn_handle;
                 s_connected = true;
                 s_svc_start_handle = 0;
@@ -513,13 +519,12 @@ static int gap_event_cb(struct ble_gap_event *event, void *arg)
                 ble_gap_disc_cancel();
                 ble_gap_adv_stop();
 
-                struct ble_gap_conn_desc desc;
-                bool is_peripheral = (ble_gap_conn_find(s_conn_handle, &desc) == 0 &&
-                                      desc.role == BLE_GAP_ROLE_SLAVE);
+                bool is_peripheral = (conn_found && desc.role == BLE_GAP_ROLE_SLAVE);
 
                 if (is_peripheral) {
                     strncpy(s_peer_name, "BLE-MIDI Host", sizeof(s_peer_name) - 1);
-                    ESP_LOGI(TAG, "Incoming BLE-MIDI Central connected to Kaze-Katana (handle=%u)", s_conn_handle);
+                    ESP_LOGI(TAG, "Incoming BLE-MIDI Central connected to Kaze-Katana (handle=%u, status=%d)",
+                             s_conn_handle, event->connect.status);
                     if (s_state_cb) s_state_cb(BLE_STATE_CONNECTED, s_peer_name);
                     katana_proto_emit_log(KATANA_LOG_SYS, "BLE-MIDI Host connected to Kaze-Katana");
                 } else {
@@ -536,6 +541,7 @@ static int gap_event_cb(struct ble_gap_event *event, void *arg)
                 if (s_auto_scan) start_scan();
             }
             return 0;
+        }
 
         case BLE_GAP_EVENT_SUBSCRIBE:
             ESP_LOGI(TAG, "BLE peer subscribed: handle=0x%04X notify=%d indicate=%d",
