@@ -507,11 +507,47 @@ body,
   align-items: center;
   gap: 0;
   overflow-x: auto;
-  padding-bottom: 2px;
+  padding-bottom: 6px;
+  scrollbar-width: thin;
+  scrollbar-color: #353b46 transparent;
+}
+
+.pedal-strip::-webkit-scrollbar,
+.chain-flow-strip::-webkit-scrollbar,
+.geq-rack::-webkit-scrollbar,
+.flash-console::-webkit-scrollbar,
+.release-notes-box::-webkit-scrollbar {
+  height: 6px;
+  width: 6px;
+}
+
+.pedal-strip::-webkit-scrollbar-track,
+.chain-flow-strip::-webkit-scrollbar-track,
+.geq-rack::-webkit-scrollbar-track,
+.flash-console::-webkit-scrollbar-track,
+.release-notes-box::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.pedal-strip::-webkit-scrollbar-thumb,
+.chain-flow-strip::-webkit-scrollbar-thumb,
+.geq-rack::-webkit-scrollbar-thumb,
+.flash-console::-webkit-scrollbar-thumb,
+.release-notes-box::-webkit-scrollbar-thumb {
+  background: #323842;
+  border-radius: 999px;
+}
+
+.pedal-strip::-webkit-scrollbar-thumb:hover,
+.chain-flow-strip::-webkit-scrollbar-thumb:hover,
+.geq-rack::-webkit-scrollbar-thumb:hover,
+.flash-console::-webkit-scrollbar-thumb:hover,
+.release-notes-box::-webkit-scrollbar-thumb:hover {
+  background: var(--amber);
 }
 
 .cable-link {
-  width: 14px;
+  width: 10px;
   height: 2px;
   background: #353b46;
   flex-shrink: 0;
@@ -519,15 +555,15 @@ body,
 
 .stomp-tile {
   flex: 1;
-  min-width: 118px;
+  min-width: 96px;
   background: var(--bg-well);
   border: 1px solid var(--border-subtle);
   border-radius: 5px;
-  padding: 10px 10px 8px;
+  padding: 9px 8px 8px;
   cursor: pointer;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
   transition: border-color 0.12s ease;
 }
 

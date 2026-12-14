@@ -34,6 +34,7 @@ interface FirmwareFlasherModalProps {
 
 export const FirmwareFlasherModal: React.FC<FirmwareFlasherModalProps> = ({ host, onClose }) => {
   const isEmbedded = typeof __EMBEDDED_UI__ !== 'undefined' && __EMBEDDED_UI__;
+  const installedVersion = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.3.0';
   const [mode, setMode] = useState<FlashMode>(isEmbedded ? 'ota' : 'usb');
 
   // USB WebSerial state (Desktop app)
@@ -272,6 +273,8 @@ export const FirmwareFlasherModal: React.FC<FirmwareFlasherModalProps> = ({ host
   };
 
   const isBusy = phase === 'connecting' || phase === 'flashing';
+  const normVer = (v: string) => v.trim().replace(/^v/i, '');
+  const isUpToDate = Boolean(ghRelease && normVer(ghRelease.tag_name) === normVer(installedVersion));
 
   return (
     <div className="modal-backdrop" onClick={isBusy ? undefined : onClose}>
@@ -325,8 +328,8 @@ export const FirmwareFlasherModal: React.FC<FirmwareFlasherModalProps> = ({ host
                 </div>
                 {ghRelease && (
                   <div className="flasher-pkg-sub">
-                    Published {new Date(ghRelease.published_at).toLocaleDateString()} · Downloads{' '}
-                    <code>kaze_katana.bin</code> and flashes wirelessly via <code>/ota</code>
+                    Installed: <strong>v{normVer(installedVersion)}</strong> · Latest:{' '}
+                    <strong>{ghRelease.tag_name}</strong> ({new Date(ghRelease.published_at).toLocaleDateString()})
                   </div>
                 )}
               </div>
@@ -339,6 +342,12 @@ export const FirmwareFlasherModal: React.FC<FirmwareFlasherModalProps> = ({ host
                 REFRESH
               </button>
             </div>
+
+            {isUpToDate && phase === 'idle' && (
+              <div className="flash-success-box">
+                <strong>Already up to date</strong> — your Kaze-Katana firmware (<code>v{normVer(installedVersion)}</code>) matches the latest GitHub release.
+              </div>
+            )}
 
             {ghErr && <div className="error-strip">{ghErr}</div>}
 
@@ -454,7 +463,7 @@ export const FirmwareFlasherModal: React.FC<FirmwareFlasherModalProps> = ({ host
               )}
               <button
                 type="button"
-                className="rack-btn primary"
+                className={`rack-btn ${isUpToDate ? '' : 'primary'}`}
                 disabled={!ghRelease || isBusy}
                 onClick={handleGitHubOta}
               >
@@ -463,7 +472,9 @@ export const FirmwareFlasherModal: React.FC<FirmwareFlasherModalProps> = ({ host
                     ? 'DOWNLOADING...'
                     : `FLASHING ${progress}%`
                   : ghRelease
-                    ? `DOWNLOAD & FLASH ${ghRelease.tag_name}`
+                    ? isUpToDate
+                      ? `REFLASH ${ghRelease.tag_name}`
+                      : `DOWNLOAD & FLASH ${ghRelease.tag_name}`
                     : 'CHECK GITHUB'}
               </button>
             </>
