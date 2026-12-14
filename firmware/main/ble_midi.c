@@ -459,7 +459,19 @@ static int gap_event_cb(struct ble_gap_event *event, void *arg)
             uint16_t om_len = OS_MBUF_PKTLEN(event->notify_rx.om);
             if (om_len > 0 && om_len <= sizeof(buf)) {
                 if (ble_hs_mbuf_to_flat(event->notify_rx.om, buf, sizeof(buf), &om_len) == 0) {
-                    parse_ble_midi_packet(buf, om_len);
+                    ESP_LOGI(TAG, "BLE NOTIFY RX (%u bytes): %02X %02X %02X %02X %02X",
+                             om_len,
+                             om_len > 0 ? buf[0] : 0, om_len > 1 ? buf[1] : 0,
+                             om_len > 2 ? buf[2] : 0, om_len > 3 ? buf[3] : 0,
+                             om_len > 4 ? buf[4] : 0);
+                    if (om_len < 2 || (buf[0] & 0x80) == 0) {
+                        katana_proto_emit_log(KATANA_LOG_BLE_RX, "%s raw (%uB): %02X %02X %02X %02X",
+                                              s_peer_name[0] ? s_peer_name : "BLE", om_len,
+                                              om_len > 0 ? buf[0] : 0, om_len > 1 ? buf[1] : 0,
+                                              om_len > 2 ? buf[2] : 0, om_len > 3 ? buf[3] : 0);
+                    } else {
+                        parse_ble_midi_packet(buf, om_len);
+                    }
                 }
             }
             return 0;
