@@ -13,6 +13,8 @@
 #include "nimble/nimble_port_freertos.h"
 #include "host/ble_hs.h"
 #include "host/util/util.h"
+#include "services/gap/ble_svc_gap.h"
+#include "services/gatt/ble_svc_gatt.h"
 
 #define TAG "ble_midi"
 
@@ -41,16 +43,18 @@ static uint16_t s_svc_start_handle = 0;
 static uint16_t s_svc_end_handle = 0;
 static uint16_t s_midi_val_handle = 0;
 static uint16_t s_cccd_handle = 0;
+static uint16_t s_srv_midi_val_handle = 0;
 static bool s_cccd_subscribed = false;
 static char s_peer_name[32] = {0};
 static ble_midi_state_cb_t s_state_cb = NULL;
 
-// SysEx reassembly buffer across BLE-MIDI notifications
+// SysEx reassembly buffer across BLE-MIDI notifications/writes
 static uint8_t s_sysex_buf[KATANA_MAX_SYSEX_LEN];
 static size_t s_sysex_len = 0;
 static bool s_in_sysex = false;
 
 static void start_scan(void);
+static void start_advertising(void);
 
 static void scan_backoff_cb(void *arg)
 {
@@ -160,13 +164,14 @@ static void handle_midi_msg(uint8_t status, uint8_t d1, uint8_t d2)
     katana_proto_emit_log(KATANA_LOG_BLE_RX, "%s MIDI 0x%02X ch%u d1=%u d2=%u", peer, type, ch, d1, d2);
 }
 
-static void parse_ble_midi_packet(const uint8_t *data, size_t len)
+static int parse_ble_midi_packet(const uint8_t *data, size_t len)
 {
     // BLE-MIDI packet: [header_ts >= 0x80] followed by timestamped MIDI messages
     if (len < 2 || (data[0] & 0x80) == 0) {
-        return;
+        return 0;
     }
 
+    int dispatched = 0;
     uint8_t running_status = 0;
     size_t i = 1;
 
@@ -181,6 +186,7 @@ static void parse_ble_midi_packet(const uint8_t *data, size_t len)
                     frame[0] = WS_OP_RAW_SYSEX;
                     memcpy(&frame[1], s_sysex_buf, s_sysex_len);
                     katana_proto_handle_ws_frame(frame, 1 + s_sysex_len);
+                    dispatched++;
                 }
                 s_in_sysex = false;
                 s_sysex_len = 0;
@@ -199,10 +205,17 @@ static void parse_ble_midi_packet(const uint8_t *data, size_t len)
             continue;
         }
 
-        // Skip timestamp byte (MSB=1) before a status byte or running-status data byte
+        // Standard BLE-MIDI: [ts_low >= 0x80][status >= 0x80][data...]
+        // Also handle devices that omit ts_low on the first message: [header][status >= 0x80][data...]
         if (data[i] & 0x80) {
-            i++;
-            if (i >= len) break;
+            if (i + 1 < len && (data[i + 1] & 0x80)) {
+                // data[i] is ts_low, data[i+1] is status byte
+                i++;
+            } else if (running_status != 0) {
+                // data[i] is ts_low before running-status data byte
+                i++;
+                if (i >= len) break;
+            }
         }
 
         if (data[i] == 0xF0) {
@@ -222,6 +235,9 @@ static void parse_ble_midi_packet(const uint8_t *data, size_t len)
             // 1 data byte (Program Change / Channel Pressure)
             if (i < len && (data[i] & 0x80) == 0) {
                 handle_midi_msg(running_status, data[i++], 0);
+                dispatched++;
+            } else {
+                i++;
             }
         } else if (type == 0x80 || type == 0x90 || type == 0xA0 || type == 0xB0 || type == 0xE0) {
             // 2 data bytes (Note / CC / Pitch Bend)
@@ -229,6 +245,7 @@ static void parse_ble_midi_packet(const uint8_t *data, size_t len)
                 uint8_t d1 = data[i++];
                 uint8_t d2 = data[i++];
                 handle_midi_msg(running_status, d1, d2);
+                dispatched++;
             } else {
                 i++;
             }
@@ -236,10 +253,66 @@ static void parse_ble_midi_packet(const uint8_t *data, size_t len)
             i++;
         }
     }
+    return dispatched;
 }
 
 // ============================================================================
-// NimBLE GATT Discovery & GAP Central Callbacks
+// BLE-MIDI GATT Server (Peripheral Role — advertises "Kaze-Katana")
+// ============================================================================
+
+static int on_midi_chr_access(uint16_t conn_handle, uint16_t attr_handle,
+                              struct ble_gatt_access_ctxt *ctxt, void *arg)
+{
+    if (ctxt->op == BLE_GATT_ACCESS_OP_READ_CHR) {
+        // Apple/MMA BLE-MIDI spec: return empty response on read
+        return 0;
+    }
+    if (ctxt->op == BLE_GATT_ACCESS_OP_WRITE_CHR) {
+        power_mgr_note_activity();
+        uint8_t buf[256];
+        uint16_t om_len = OS_MBUF_PKTLEN(ctxt->om);
+        if (om_len > 0 && om_len <= sizeof(buf)) {
+            if (ble_hs_mbuf_to_flat(ctxt->om, buf, sizeof(buf), &om_len) == 0) {
+                ESP_LOGI(TAG, "BLE WRITE RX (%uB): %02X %02X %02X %02X %02X",
+                         om_len,
+                         om_len > 0 ? buf[0] : 0, om_len > 1 ? buf[1] : 0,
+                         om_len > 2 ? buf[2] : 0, om_len > 3 ? buf[3] : 0,
+                         om_len > 4 ? buf[4] : 0);
+                int n = parse_ble_midi_packet(buf, om_len);
+                if (n == 0) {
+                    katana_proto_emit_log(KATANA_LOG_BLE_RX, "%s raw (%uB): %02X %02X %02X %02X %02X",
+                                          s_peer_name[0] ? s_peer_name : "BLE", om_len,
+                                          om_len > 0 ? buf[0] : 0, om_len > 1 ? buf[1] : 0,
+                                          om_len > 2 ? buf[2] : 0, om_len > 3 ? buf[3] : 0,
+                                          om_len > 4 ? buf[4] : 0);
+                }
+            }
+        }
+        return 0;
+    }
+    return BLE_ATT_ERR_UNLIKELY;
+}
+
+static const struct ble_gatt_svc_def s_gatt_svcs[] = {
+    {
+        .type = BLE_GATT_SVC_TYPE_PRIMARY,
+        .uuid = &BLE_MIDI_SVC_UUID.u,
+        .characteristics = (struct ble_gatt_chr_def[]) {
+            {
+                .uuid = &BLE_MIDI_CHR_UUID.u,
+                .access_cb = on_midi_chr_access,
+                .val_handle = &s_srv_midi_val_handle,
+                .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_WRITE |
+                         BLE_GATT_CHR_F_WRITE_NO_RSP | BLE_GATT_CHR_F_NOTIFY,
+            },
+            { 0 },
+        },
+    },
+    { 0 },
+};
+
+// ============================================================================
+// NimBLE GATT Discovery & GAP Central/Peripheral Callbacks
 // ============================================================================
 
 static int on_cccd_write(uint16_t conn_handle, const struct ble_gatt_error *error,
@@ -298,24 +371,42 @@ static int on_dsc_disc(uint16_t conn_handle, const struct ble_gatt_error *error,
     return 0;
 }
 
+static int on_midi_read(uint16_t conn_handle, const struct ble_gatt_error *error,
+                        struct ble_gatt_attr *attr, void *arg)
+{
+    ESP_LOGI(TAG, "BLE-MIDI spec initial read done (status=%d) -> discovering descriptors", error->status);
+    if (error->status == (BLE_HS_ERR_ATT_BASE + BLE_ATT_ERR_INSUFFICIENT_AUTHEN) ||
+        error->status == (BLE_HS_ERR_ATT_BASE + BLE_ATT_ERR_INSUFFICIENT_ENC)) {
+        ble_gap_security_initiate(conn_handle);
+        return 0;
+    }
+    int rc = ble_gattc_disc_all_dscs(conn_handle, s_midi_val_handle, s_svc_end_handle,
+                                     on_dsc_disc, NULL);
+    if (rc != 0) {
+        ESP_LOGW(TAG, "ble_gattc_disc_all_dscs failed: rc=%d", rc);
+        write_cccd_enable(conn_handle);
+    }
+    return 0;
+}
+
 static int on_chr_disc(uint16_t conn_handle, const struct ble_gatt_error *error,
                        const struct ble_gatt_chr *chr, void *arg)
 {
     if (error->status == 0 && chr) {
         if (ble_uuid_cmp(&chr->uuid.u, &BLE_MIDI_CHR_UUID.u) == 0) {
             s_midi_val_handle = chr->val_handle;
-            ESP_LOGI(TAG, "Found BLE-MIDI char (val_handle=0x%04X)", s_midi_val_handle);
+            ESP_LOGI(TAG, "Found BLE-MIDI char (val_handle=0x%04X, props=0x%02X)",
+                     s_midi_val_handle, chr->properties);
         }
         return 0;
     }
 
     if (error->status == BLE_HS_EDONE) {
         if (s_midi_val_handle != 0) {
-            int rc = ble_gattc_disc_all_dscs(conn_handle, s_midi_val_handle, s_svc_end_handle,
-                                             on_dsc_disc, NULL);
-            if (rc != 0) {
-                ESP_LOGW(TAG, "ble_gattc_disc_all_dscs failed: rc=%d", rc);
-                write_cccd_enable(conn_handle);
+            // Apple/MMA BLE-MIDI spec: perform initial GATT Read on MIDI I/O char before subscribing
+            if (ble_gattc_read(conn_handle, s_midi_val_handle, on_midi_read, NULL) != 0) {
+                ble_gattc_disc_all_dscs(conn_handle, s_midi_val_handle, s_svc_end_handle,
+                                        on_dsc_disc, NULL);
             }
         } else {
             ESP_LOGW(TAG, "BLE-MIDI characteristic not found");
@@ -415,21 +506,42 @@ static int gap_event_cb(struct ble_gap_event *event, void *arg)
                 s_cccd_subscribed = false;
                 s_in_sysex = false;
                 s_sysex_len = 0;
-                ESP_LOGI(TAG, "BLE-MIDI pedal '%s' connected (handle=%u)", s_peer_name, s_conn_handle);
-                if (s_state_cb) s_state_cb(BLE_STATE_CONNECTED, s_peer_name);
-                if (ble_gattc_exchange_mtu(s_conn_handle, on_mtu_exchange, NULL) != 0) {
-                    ble_gattc_disc_svc_by_uuid(s_conn_handle, &BLE_MIDI_SVC_UUID.u, on_svc_disc, NULL);
+
+                ble_gap_disc_cancel();
+                ble_gap_adv_stop();
+
+                struct ble_gap_conn_desc desc;
+                bool is_peripheral = (ble_gap_conn_find(s_conn_handle, &desc) == 0 &&
+                                      desc.role == BLE_GAP_ROLE_SLAVE);
+
+                if (is_peripheral) {
+                    strncpy(s_peer_name, "BLE-MIDI Host", sizeof(s_peer_name) - 1);
+                    ESP_LOGI(TAG, "Incoming BLE-MIDI Central connected to Kaze-Katana (handle=%u)", s_conn_handle);
+                    if (s_state_cb) s_state_cb(BLE_STATE_CONNECTED, s_peer_name);
+                    katana_proto_emit_log(KATANA_LOG_SYS, "BLE-MIDI Host connected to Kaze-Katana");
+                } else {
+                    ESP_LOGI(TAG, "BLE-MIDI pedal '%s' connected (handle=%u)", s_peer_name, s_conn_handle);
+                    if (s_state_cb) s_state_cb(BLE_STATE_CONNECTED, s_peer_name);
+                    if (ble_gattc_exchange_mtu(s_conn_handle, on_mtu_exchange, NULL) != 0) {
+                        ble_gattc_disc_svc_by_uuid(s_conn_handle, &BLE_MIDI_SVC_UUID.u, on_svc_disc, NULL);
+                    }
                 }
             } else {
                 ESP_LOGW(TAG, "BLE-MIDI connect failed (status=%d)", event->connect.status);
+                start_advertising();
                 if (s_auto_scan) start_scan();
             }
             return 0;
 
         case BLE_GAP_EVENT_ENC_CHANGE:
             ESP_LOGI(TAG, "BLE encryption changed: status=%d", event->enc_change.status);
-            if (event->enc_change.status == 0 && !s_cccd_subscribed && s_cccd_handle != 0) {
-                write_cccd_enable(event->enc_change.conn_handle);
+            if (event->enc_change.status == 0 && !s_cccd_subscribed && s_midi_val_handle != 0) {
+                if (s_cccd_handle != 0) {
+                    write_cccd_enable(event->enc_change.conn_handle);
+                } else {
+                    ble_gattc_disc_all_dscs(event->enc_change.conn_handle, s_midi_val_handle,
+                                            s_svc_end_handle, on_dsc_disc, NULL);
+                }
             }
             return 0;
 
@@ -445,6 +557,7 @@ static int gap_event_cb(struct ble_gap_event *event, void *arg)
             s_cccd_subscribed = false;
             s_in_sysex = false;
             s_sysex_len = 0;
+            start_advertising();
             if (s_auto_scan) {
                 if (s_state_cb) s_state_cb(BLE_STATE_SCANNING, s_peer_name);
                 start_scan();
@@ -464,13 +577,13 @@ static int gap_event_cb(struct ble_gap_event *event, void *arg)
                              om_len > 0 ? buf[0] : 0, om_len > 1 ? buf[1] : 0,
                              om_len > 2 ? buf[2] : 0, om_len > 3 ? buf[3] : 0,
                              om_len > 4 ? buf[4] : 0);
-                    if (om_len < 2 || (buf[0] & 0x80) == 0) {
-                        katana_proto_emit_log(KATANA_LOG_BLE_RX, "%s raw (%uB): %02X %02X %02X %02X",
+                    int n = parse_ble_midi_packet(buf, om_len);
+                    if (n == 0) {
+                        katana_proto_emit_log(KATANA_LOG_BLE_RX, "%s raw (%uB): %02X %02X %02X %02X %02X",
                                               s_peer_name[0] ? s_peer_name : "BLE", om_len,
                                               om_len > 0 ? buf[0] : 0, om_len > 1 ? buf[1] : 0,
-                                              om_len > 2 ? buf[2] : 0, om_len > 3 ? buf[3] : 0);
-                    } else {
-                        parse_ble_midi_packet(buf, om_len);
+                                              om_len > 2 ? buf[2] : 0, om_len > 3 ? buf[3] : 0,
+                                              om_len > 4 ? buf[4] : 0);
                     }
                 }
             }
@@ -512,9 +625,48 @@ static void start_scan(void)
     }
 }
 
+static void start_advertising(void)
+{
+    if (s_connected) return;
+
+    struct ble_hs_adv_fields fields = {0};
+    fields.flags = BLE_HS_ADV_F_DISC_GEN | BLE_HS_ADV_F_BREDR_UNSUP;
+    fields.uuids128 = &BLE_MIDI_SVC_UUID;
+    fields.num_uuids128 = 1;
+    fields.uuids128_is_complete = 1;
+    int rc = ble_gap_adv_set_fields(&fields);
+    if (rc != 0) {
+        ESP_LOGW(TAG, "ble_gap_adv_set_fields failed: rc=%d", rc);
+    }
+
+    struct ble_hs_adv_fields rsp_fields = {0};
+    const char *name = "Kaze-Katana";
+    rsp_fields.name = (uint8_t *)name;
+    rsp_fields.name_len = strlen(name);
+    rsp_fields.name_is_complete = 1;
+    rc = ble_gap_adv_rsp_set_fields(&rsp_fields);
+    if (rc != 0) {
+        ESP_LOGW(TAG, "ble_gap_adv_rsp_set_fields failed: rc=%d", rc);
+    }
+
+    struct ble_gap_adv_params adv_params = {0};
+    adv_params.conn_mode = BLE_GAP_CONN_MODE_UND;
+    adv_params.disc_mode = BLE_GAP_DISC_MODE_GEN;
+    adv_params.itvl_min = 0x00A0; // 100 ms (low power, fast discovery)
+    adv_params.itvl_max = 0x0140; // 200 ms
+
+    rc = ble_gap_adv_start(s_own_addr_type, NULL, BLE_HS_FOREVER, &adv_params, gap_event_cb, NULL);
+    if (rc != 0 && rc != BLE_HS_EALREADY) {
+        ESP_LOGW(TAG, "ble_gap_adv_start failed: rc=%d", rc);
+    } else {
+        ESP_LOGI(TAG, "Advertising as BLE-MIDI peripheral 'Kaze-Katana'");
+    }
+}
+
 static void on_sync(void)
 {
     ble_hs_id_infer_auto(0, &s_own_addr_type);
+    start_advertising();
     start_scan();
 }
 
@@ -538,6 +690,18 @@ esp_err_t ble_midi_init(ble_midi_state_cb_t state_cb)
         ESP_LOGE(TAG, "nimble_port_init failed: %s", esp_err_to_name(err));
         return err;
     }
+
+    ble_svc_gap_init();
+    ble_svc_gatt_init();
+    ble_svc_gap_device_name_set("Kaze-Katana");
+    int rc = ble_gatts_count_cfg(s_gatt_svcs);
+    if (rc == 0) {
+        rc = ble_gatts_add_svcs(s_gatt_svcs);
+    }
+    if (rc != 0) {
+        ESP_LOGW(TAG, "BLE-MIDI GATT server init failed: rc=%d", rc);
+    }
+
     ble_hs_cfg.sync_cb = on_sync;
     ble_hs_cfg.sm_io_cap = BLE_SM_IO_CAP_NO_IO;
     ble_hs_cfg.sm_bonding = 1;
@@ -570,8 +734,11 @@ void ble_midi_disconnect(void)
     ble_gap_disc_cancel();
     if (s_connected && s_conn_handle != BLE_HS_CONN_HANDLE_NONE) {
         ble_gap_terminate(s_conn_handle, BLE_ERR_REM_USER_CONN_TERM);
-    } else if (s_state_cb) {
-        s_state_cb(BLE_STATE_DISCONNECTED, s_peer_name);
+    } else {
+        start_advertising();
+        if (s_state_cb) {
+            s_state_cb(BLE_STATE_DISCONNECTED, s_peer_name);
+        }
     }
 }
 
