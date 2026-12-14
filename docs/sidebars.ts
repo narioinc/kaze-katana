@@ -57,6 +57,8 @@ const sidebars: SidebarsConfig = {
           label: 'Bluetooth MIDI Pedals',
           link: { type: 'doc', id: 'features/bluetooth-midi/index' },
           items: [
+            'features/bluetooth-midi/sonicake-pocket-control',
+            'features/bluetooth-midi/mvave-chocolate',
             'features/bluetooth-midi/midi-mapping-and-control',
           ],
         },
