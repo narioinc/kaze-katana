@@ -30,10 +30,10 @@ static void apply_wifi_ps(void)
         return;
     }
     wifi_ps_type_t target = WIFI_PS_MAX_MODEM;
-    if (s_ota_active) {
+    if (s_ota_active || s_ws_clients > 0) {
+        // Zero latency for live Studio UI knobs, MIDI logs & OTA;
+        // drops straight back to MAX_MODEM when UI closes for pedal-only battery play.
         target = WIFI_PS_NONE;
-    } else if (s_ws_clients > 0) {
-        target = WIFI_PS_MIN_MODEM;
     }
     esp_err_t err = esp_wifi_set_ps(target);
     if (err == ESP_OK) {

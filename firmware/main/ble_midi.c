@@ -338,10 +338,6 @@ static int on_cccd_write(uint16_t conn_handle, const struct ble_gatt_error *erro
         s_cccd_subscribed = true;
         ESP_LOGI(TAG, "Subscribed to BLE-MIDI notifications (cccd=0x%04X)", s_cccd_handle);
         katana_proto_emit_log(KATANA_LOG_SYS, "BLE-MIDI subscribed (cccd=0x%04X)", s_cccd_handle);
-        // Also inspect & subscribe to alternate service characteristics (e.g. Sonicake 0xAE01)
-        s_alt_notify_handle = 0;
-        s_alt_cccd_handle = 0;
-        ble_gattc_disc_all_chrs(conn_handle, s_svc_end_handle + 1, 0xFFFF, on_alt_chr_disc, NULL);
     } else if (error->status == (BLE_HS_ERR_ATT_BASE + BLE_ATT_ERR_INSUFFICIENT_AUTHEN) ||
                error->status == (BLE_HS_ERR_ATT_BASE + BLE_ATT_ERR_INSUFFICIENT_ENC)) {
         ESP_LOGW(TAG, "CCCD write requires encryption (status=%d) -> initiating BLE pairing", error->status);

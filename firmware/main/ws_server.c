@@ -14,6 +14,7 @@
 #include "esp_ota_ops.h"
 #include "esp_system.h"
 #include "esp_timer.h"
+#include "lwip/sockets.h"
 
 #define TAG "ws_server"
 
@@ -266,7 +267,10 @@ static void on_socket_close(httpd_handle_t hd, int sockfd)
 static esp_err_t ws_handler(httpd_req_t *req)
 {
     if (req->method == HTTP_GET) {
-        ESP_LOGI(TAG, "WS client connected (fd=%d)", httpd_req_to_sockfd(req));
+        int fd = httpd_req_to_sockfd(req);
+        int nodelay = 1;
+        setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &nodelay, sizeof(nodelay));
+        ESP_LOGI(TAG, "WS client connected (fd=%d, TCP_NODELAY=1)", fd);
         // Note: httpd marks fd as HTTPD_WS_CLIENT_WEBSOCKET right after HTTP_GET returns OK,
         // so bump s_ws_client_count immediately so broadcasts/logs are never gated off.
         if (s_ws_client_count < 1) {
