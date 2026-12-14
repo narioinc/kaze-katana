@@ -5,67 +5,109 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "led_strip.h"
 
 #define TAG "status_led"
 
-// Keep brightness comfortable (0..255) for stage/desk visibility without glare
-#define LED_BRIGHT 32
+// Comfortable brightness (0..255) for stage/desk visibility
+#define LED_BRIGHT       32
+#define LED_DIM          10
+#define READY_SOLID_US   (30LL * 1000000LL) // Solid green for 30s, then low-power heartbeat
 
 static led_strip_handle_t s_strip = NULL;
+static TaskHandle_t s_led_task = NULL;
 static volatile status_led_state_t s_state = LED_STATE_WIFI_CONNECTING;
 static volatile int s_activity_ticks = 0;
 static volatile int s_error_ticks = 0;
+static volatile int64_t s_ready_since_us = 0;
+
+static uint8_t s_last_r = 255, s_last_g = 255, s_last_b = 255;
 
 static void set_rgb(uint8_t r, uint8_t g, uint8_t b)
 {
     if (!s_strip) return;
+    if (r == s_last_r && g == s_last_g && b == s_last_b) return;
+    s_last_r = r;
+    s_last_g = g;
+    s_last_b = b;
     led_strip_set_pixel(s_strip, 0, r, g, b);
     led_strip_refresh(s_strip);
 }
 
+static void wake_led_task(void)
+{
+    if (s_led_task) {
+        xTaskNotifyGive(s_led_task);
+    }
+}
+
 static void status_led_task(void *arg)
 {
-    uint32_t tick = 0;
+    bool phase = false;
+    bool heartbeat_on = false;
+
     while (true) {
+        TickType_t wait_ticks = portMAX_DELAY;
+
         if (s_error_ticks > 0) {
             s_error_ticks--;
             set_rgb((s_error_ticks & 1) ? LED_BRIGHT : 0, 0, 0);
+            wait_ticks = pdMS_TO_TICKS(70);
         } else if (s_activity_ticks > 0) {
             s_activity_ticks--;
             set_rgb(0, LED_BRIGHT, LED_BRIGHT); // Cyan flash
+            wait_ticks = pdMS_TO_TICKS(60);
         } else {
             switch (s_state) {
-                case LED_STATE_WIFI_CONNECTING: {
-                    bool on = ((tick / 8) % 2) == 0; // ~400ms blink
-                    set_rgb(on ? LED_BRIGHT : 0, on ? (LED_BRIGHT / 2) : 0, 0); // Amber
+                case LED_STATE_WIFI_CONNECTING:
+                    phase = !phase;
+                    set_rgb(phase ? LED_BRIGHT : 0, phase ? (LED_BRIGHT / 2) : 0, 0);
+                    wait_ticks = pdMS_TO_TICKS(400);
                     break;
-                }
+
                 case LED_STATE_AP_SETUP:
-                    set_rgb(0, 0, LED_BRIGHT); // Solid Blue
+                    set_rgb(0, 0, LED_BRIGHT); // Solid Blue — sleep until state changes
+                    wait_ticks = portMAX_DELAY;
                     break;
-                case LED_STATE_WIFI_NO_USB: {
-                    bool on = ((tick / 12) % 2) == 0; // ~600ms slow blink
-                    set_rgb(0, on ? LED_BRIGHT : 0, 0); // Green blink
+
+                case LED_STATE_WIFI_NO_USB:
+                    phase = !phase;
+                    set_rgb(0, phase ? LED_BRIGHT : 0, 0);
+                    wait_ticks = pdMS_TO_TICKS(600);
+                    break;
+
+                case LED_STATE_READY: {
+                    int64_t elapsed = esp_timer_get_time() - s_ready_since_us;
+                    if (elapsed < READY_SOLID_US) {
+                        set_rgb(0, LED_BRIGHT, 0); // Solid Green for 30s
+                        heartbeat_on = false;
+                        int64_t rem_ms = (READY_SOLID_US - elapsed) / 1000LL;
+                        wait_ticks = pdMS_TO_TICKS(rem_ms > 50 ? (uint32_t)rem_ms : 50);
+                    } else {
+                        // Low-power heartbeat: brief 60ms dim green pulse every 5s
+                        heartbeat_on = !heartbeat_on;
+                        set_rgb(0, heartbeat_on ? LED_DIM : 0, 0);
+                        wait_ticks = pdMS_TO_TICKS(heartbeat_on ? 60 : 4940);
+                    }
                     break;
                 }
-                case LED_STATE_READY:
-                    set_rgb(0, LED_BRIGHT, 0); // Solid Green
+
+                case LED_STATE_OTA_UPDATING:
+                    phase = !phase;
+                    set_rgb(phase ? LED_BRIGHT : 0, 0, phase ? LED_BRIGHT : 0);
+                    wait_ticks = pdMS_TO_TICKS(100);
                     break;
-                case LED_STATE_OTA_UPDATING: {
-                    bool on = ((tick / 2) % 2) == 0; // ~100ms fast blink
-                    set_rgb(on ? LED_BRIGHT : 0, 0, on ? LED_BRIGHT : 0); // Purple
+
+                case LED_STATE_RESETTING:
+                    phase = !phase;
+                    set_rgb(phase ? LED_BRIGHT : 0, 0, 0);
+                    wait_ticks = pdMS_TO_TICKS(100);
                     break;
-                }
-                case LED_STATE_RESETTING: {
-                    bool on = ((tick / 2) % 2) == 0; // ~100ms fast blink
-                    set_rgb(on ? LED_BRIGHT : 0, 0, 0); // Red
-                    break;
-                }
             }
         }
-        tick++;
-        vTaskDelay(pdMS_TO_TICKS(50));
+
+        ulTaskNotifyTake(pdTRUE, wait_ticks);
     }
 }
 
@@ -88,8 +130,10 @@ esp_err_t status_led_init(void)
     }
 
     led_strip_clear(s_strip);
-    xTaskCreatePinnedToCore(status_led_task, "status_led", 2048, NULL, 2, NULL, 0);
-    ESP_LOGI(TAG, "RGB status LED initialized on GPIO %d", STATUS_LED_GPIO);
+    s_last_r = s_last_g = s_last_b = 0;
+    s_ready_since_us = esp_timer_get_time();
+    xTaskCreatePinnedToCore(status_led_task, "status_led", 2048, NULL, 2, &s_led_task, 0);
+    ESP_LOGI(TAG, "RGB status LED initialized on GPIO %d (event-driven)", STATUS_LED_GPIO);
     return ESP_OK;
 }
 
@@ -101,14 +145,28 @@ void status_led_set_state(status_led_state_t state)
         return;
     }
     s_state = state;
+    if (state == LED_STATE_READY) {
+        s_ready_since_us = esp_timer_get_time();
+    }
+    wake_led_task();
 }
 
 void status_led_flash_activity(void)
 {
-    s_activity_ticks = 2; // ~100ms cyan flash
+    s_activity_ticks = 2;
+    s_ready_since_us = esp_timer_get_time();
+    wake_led_task();
 }
 
 void status_led_flash_error(void)
 {
-    s_error_ticks = 6; // 3 quick red blinks
+    s_error_ticks = 6;
+    wake_led_task();
+}
+
+void status_led_off(void)
+{
+    if (!s_strip) return;
+    s_last_r = s_last_g = s_last_b = 0;
+    led_strip_clear(s_strip);
 }

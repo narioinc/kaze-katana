@@ -29,3 +29,7 @@ CONFIG_USB_HOST_HW_BUFFER_BIAS_BALANCED=y
 
 # Logging (compact, keep INFO for bring-up)
 CONFIG_LOG_DEFAULT_LEVEL_INFO=y
+
+# Power Management (DFS + Tickless Idle)
+CONFIG_PM_ENABLE=y
+CONFIG_FREERTOS_USE_TICKLESS_IDLE=y

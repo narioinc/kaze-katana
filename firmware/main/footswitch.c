@@ -1,5 +1,6 @@
 #include "footswitch.h"
 #include "katana_proto.h"
+#include "power_mgr.h"
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -20,9 +21,20 @@ static const gpio_num_t FS_PINS[6] = {
 };
 
 static bool s_bank_b = false;
+static TaskHandle_t s_fs_task = NULL;
+
+static void IRAM_ATTR fs_isr_handler(void *arg)
+{
+    BaseType_t hp_woken = pdFALSE;
+    if (s_fs_task) {
+        vTaskNotifyGiveFromISR(s_fs_task, &hp_woken);
+        portYIELD_FROM_ISR(hp_woken);
+    }
+}
 
 static void send_channel(uint8_t ch_id)
 {
+    power_mgr_note_activity();
     // WS_OP_SET_PARAM -> 0x00010000 = [0x00, ch_id]
     uint8_t frame[7] = {WS_OP_SET_PARAM, 0x00, 0x01, 0x00, 0x00, 0x00, ch_id};
     katana_proto_handle_ws_frame(frame, sizeof(frame));
@@ -31,6 +43,7 @@ static void send_channel(uint8_t ch_id)
 
 static void send_tap_tempo(void)
 {
+    power_mgr_note_activity();
     uint8_t frame[6] = {WS_OP_SET_PARAM, 0x7F, 0x01, 0x01, 0x06, 0x01};
     katana_proto_handle_ws_frame(frame, sizeof(frame));
     ESP_LOGI(TAG, "Footswitch -> Tap Tempo");
@@ -47,18 +60,25 @@ static void footswitch_task(void *arg)
         .mode = GPIO_MODE_INPUT,
         .pull_up_en = GPIO_PULLUP_ENABLE,
         .pull_down_en = GPIO_PULLDOWN_DISABLE,
-        .intr_type = GPIO_INTR_DISABLE,
+        .intr_type = GPIO_INTR_ANYEDGE,
     };
     gpio_config(&cfg);
+
+    esp_err_t isr_err = gpio_install_isr_service(0);
+    if (isr_err == ESP_OK || isr_err == ESP_ERR_INVALID_STATE) {
+        for (int i = 0; i < 6; i++) {
+            gpio_isr_handler_add(FS_PINS[i], fs_isr_handler, NULL);
+        }
+    }
 
     bool prev[6] = {false};
     int hold_ticks[6] = {0};
 
     while (true) {
+        bool any_active = false;
         for (int i = 0; i < 6; i++) {
             bool pressed = (gpio_get_level(FS_PINS[i]) == 0);
             if (pressed && !prev[i]) {
-                // Falling edge (debounced by 25ms loop)
                 if (i < 4) {
                     uint8_t ch = s_bank_b ? (uint8_t)(5 + i) : (uint8_t)(1 + i);
                     send_channel(ch);
@@ -74,18 +94,26 @@ static void footswitch_task(void *arg)
             } else if (!pressed && prev[i]) {
                 if (i == 4 && hold_ticks[i] < 24) {
                     s_bank_b = !s_bank_b;
+                    power_mgr_note_activity();
                     ESP_LOGI(TAG, "Footswitch -> Bank %c", s_bank_b ? 'B' : 'A');
                 }
                 hold_ticks[i] = 0;
             }
             prev[i] = pressed;
+            if (pressed) any_active = true;
         }
-        vTaskDelay(pdMS_TO_TICKS(25));
+
+        // 0% CPU when all footswitches are idle; 25ms debounce/hold polling only while pressed
+        if (any_active) {
+            vTaskDelay(pdMS_TO_TICKS(25));
+        } else {
+            ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+        }
     }
 }
 
 esp_err_t footswitch_init(void)
 {
-    xTaskCreatePinnedToCore(footswitch_task, "footswitch", 2560, NULL, 3, NULL, 0);
+    xTaskCreatePinnedToCore(footswitch_task, "footswitch", 2560, NULL, 3, &s_fs_task, 0);
     return ESP_OK;
 }

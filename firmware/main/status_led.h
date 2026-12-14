@@ -22,6 +22,7 @@ esp_err_t status_led_init(void);
 void status_led_set_state(status_led_state_t state);
 void status_led_flash_activity(void); // Brief cyan flash for SysEx TX/RX
 void status_led_flash_error(void);    // Brief red flash on error
+void status_led_off(void);            // Turn LED off (for deep sleep)
 
 #ifdef __cplusplus
 }

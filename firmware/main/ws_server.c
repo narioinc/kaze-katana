@@ -1,12 +1,14 @@
 #include "ws_server.h"
 #include "katana_proto.h"
 #include "katana_usb.h"
+#include "power_mgr.h"
 #include "status_led.h"
 #include "wifi_prov.h"
 
 #include <ctype.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 #include "esp_http_server.h"
 #include "esp_log.h"
 #include "esp_ota_ops.h"
@@ -162,10 +164,12 @@ static esp_err_t http_ota_post_handler(httpd_req_t *req)
     }
 
     ESP_LOGI(TAG, "Starting Wi-Fi OTA (%d bytes) -> partition '%s'", req->content_len, update_part->label);
+    power_mgr_set_ota_active(true);
     status_led_set_state(LED_STATE_OTA_UPDATING);
     esp_ota_handle_t ota_hdl = 0;
     esp_err_t err = esp_ota_begin(update_part, OTA_WITH_SEQUENTIAL_WRITES, &ota_hdl);
     if (err != ESP_OK) {
+        power_mgr_set_ota_active(false);
         status_led_flash_error();
         ESP_LOGE(TAG, "esp_ota_begin failed: %s", esp_err_to_name(err));
         return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "OTA begin failed");
@@ -173,6 +177,7 @@ static esp_err_t http_ota_post_handler(httpd_req_t *req)
 
     uint8_t *buf = malloc(4096);
     if (!buf) {
+        power_mgr_set_ota_active(false);
         esp_ota_abort(ota_hdl);
         return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Out of memory");
     }
@@ -184,12 +189,14 @@ static esp_err_t http_ota_post_handler(httpd_req_t *req)
         if (recv_len <= 0) {
             if (recv_len == HTTPD_SOCK_ERR_TIMEOUT) continue;
             free(buf);
+            power_mgr_set_ota_active(false);
             esp_ota_abort(ota_hdl);
             return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "OTA stream error");
         }
         err = esp_ota_write(ota_hdl, buf, recv_len);
         if (err != ESP_OK) {
             free(buf);
+            power_mgr_set_ota_active(false);
             esp_ota_abort(ota_hdl);
             return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "OTA write failed");
         }
@@ -199,6 +206,7 @@ static esp_err_t http_ota_post_handler(httpd_req_t *req)
 
     err = esp_ota_end(ota_hdl);
     if (err != ESP_OK || esp_ota_set_boot_partition(update_part) != ESP_OK) {
+        power_mgr_set_ota_active(false);
         ESP_LOGE(TAG, "OTA finalize failed: %s", esp_err_to_name(err));
         return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Invalid firmware image");
     }
@@ -227,12 +235,40 @@ static esp_err_t send_ws_binary(httpd_req_t *req, const uint8_t *data, size_t le
     return httpd_ws_send_frame(req, &pkt);
 }
 
+static void update_ws_client_count(void)
+{
+    if (!s_httpd) return;
+    size_t fds_count = MAX_WS_CLIENTS;
+    int client_fds[MAX_WS_CLIENTS];
+    int ws_count = 0;
+    if (httpd_get_client_list(s_httpd, &fds_count, client_fds) == ESP_OK) {
+        for (size_t i = 0; i < fds_count; i++) {
+            if (httpd_ws_get_fd_info(s_httpd, client_fds[i]) == HTTPD_WS_CLIENT_WEBSOCKET) {
+                ws_count++;
+            }
+        }
+    }
+    power_mgr_set_ws_clients(ws_count);
+}
+
+static void on_socket_close(httpd_handle_t hd, int sockfd)
+{
+    bool was_ws = (httpd_ws_get_fd_info(hd, sockfd) == HTTPD_WS_CLIENT_WEBSOCKET);
+    close(sockfd);
+    if (was_ws) {
+        ESP_LOGI(TAG, "WS client disconnected (fd=%d)", sockfd);
+        update_ws_client_count();
+    }
+}
+
 static esp_err_t ws_handler(httpd_req_t *req)
 {
     if (req->method == HTTP_GET) {
         ESP_LOGI(TAG, "WS client connected (fd=%d)", httpd_req_to_sockfd(req));
+        update_ws_client_count();
         return ESP_OK;
     }
+    power_mgr_note_activity();
 
     httpd_ws_frame_t ws_pkt = {0};
     esp_err_t ret = httpd_ws_recv_frame(req, &ws_pkt, 0);
@@ -328,6 +364,7 @@ esp_err_t ws_server_start(bool ap_setup_mode)
     config.max_open_sockets = MAX_WS_CLIENTS;
     config.max_uri_handlers = 8;
     config.lru_purge_enable = true;
+    config.close_fn = on_socket_close;
 
     esp_err_t err = httpd_start(&s_httpd, &config);
     if (err != ESP_OK) {

@@ -6,6 +6,7 @@
 #include "ble_midi.h"
 #include "footswitch.h"
 #include "katana_proto.h"
+#include "power_mgr.h"
 #include "status_led.h"
 #include "udp_disc.h"
 #include "wifi_prov.h"
@@ -30,6 +31,7 @@ void app_main(void)
 
     wifi_prov_mode_t mode = WIFI_PROV_MODE_AP;
     ESP_ERROR_CHECK(wifi_prov_init(&mode));
+    power_mgr_init(mode == WIFI_PROV_MODE_AP);
     status_led_set_state(mode == WIFI_PROV_MODE_AP ? LED_STATE_AP_SETUP : LED_STATE_WIFI_NO_USB);
     ESP_ERROR_CHECK(ws_server_start(mode == WIFI_PROV_MODE_AP));
     ESP_ERROR_CHECK(katana_proto_init(ws_server_broadcast_binary));

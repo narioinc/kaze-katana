@@ -1,6 +1,7 @@
 #include "katana_proto.h"
 #include "ble_midi.h"
 #include "katana_usb.h"
+#include "power_mgr.h"
 #include "status_led.h"
 
 #include <string.h>
@@ -122,6 +123,7 @@ static void on_usb_state(bool connected)
     s_usb_connected = connected;
     s_model = KATANA_MODEL_UNKNOWN;
     s_editor_mode = false;
+    power_mgr_set_usb_connected(connected);
 
     if (connected) {
         status_led_set_state(LED_STATE_READY);

@@ -1,12 +1,14 @@
 #include "ble_midi.h"
 #include "katana_proto.h"
 #include "katana_usb.h"
+#include "power_mgr.h"
 #include "status_led.h"
 
 #include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "nimble/nimble_port.h"
 #include "nimble/nimble_port_freertos.h"
 #include "host/ble_hs.h"
@@ -29,6 +31,11 @@ static const ble_uuid128_t BLE_MIDI_CHR_UUID = BLE_UUID128_INIT(
 static uint8_t s_own_addr_type = 0;
 static volatile bool s_connected = false;
 static volatile bool s_auto_scan = true;
+static esp_timer_handle_t s_scan_backoff_timer = NULL;
+
+// Duty-cycled BLE scanning: 5s burst, then 15s radio-off pause when no pedal is found
+#define BLE_SCAN_BURST_MS    5000
+#define BLE_SCAN_PAUSE_US    (15LL * 1000000LL)
 static uint16_t s_conn_handle = BLE_HS_CONN_HANDLE_NONE;
 static uint16_t s_svc_end_handle = 0;
 static uint16_t s_midi_val_handle = 0;
@@ -41,6 +48,13 @@ static size_t s_sysex_len = 0;
 static bool s_in_sysex = false;
 
 static void start_scan(void);
+
+static void scan_backoff_cb(void *arg)
+{
+    if (!s_connected && s_auto_scan) {
+        start_scan();
+    }
+}
 
 // ============================================================================
 // MIDI -> Katana MkII Translation
@@ -295,6 +309,7 @@ static int gap_event_cb(struct ble_gap_event *event, void *arg)
             return 0;
 
         case BLE_GAP_EVENT_NOTIFY_RX: {
+            power_mgr_note_activity();
             uint8_t buf[256];
             uint16_t om_len = OS_MBUF_PKTLEN(event->notify_rx.om);
             if (om_len > 0 && om_len <= sizeof(buf)) {
@@ -307,7 +322,12 @@ static int gap_event_cb(struct ble_gap_event *event, void *arg)
 
         case BLE_GAP_EVENT_DISC_COMPLETE:
             if (!s_connected && s_auto_scan) {
-                start_scan();
+                if (s_scan_backoff_timer) {
+                    esp_timer_stop(s_scan_backoff_timer);
+                    esp_timer_start_once(s_scan_backoff_timer, BLE_SCAN_PAUSE_US);
+                } else {
+                    start_scan();
+                }
             }
             return 0;
 
@@ -318,17 +338,20 @@ static int gap_event_cb(struct ble_gap_event *event, void *arg)
 
 static void start_scan(void)
 {
+    if (s_scan_backoff_timer) {
+        esp_timer_stop(s_scan_backoff_timer);
+    }
     struct ble_gap_disc_params params = {
-        .itvl = 0x0060,   // 60 ms
-        .window = 0x0030, // 30 ms
+        .itvl = 0x00A0,   // 100 ms interval
+        .window = 0x0028, // 25 ms window (25% duty cycle during 5s burst)
         .filter_duplicates = 1,
         .passive = 0,     // Active scan
     };
-    int rc = ble_gap_disc(s_own_addr_type, BLE_HS_FOREVER, &params, gap_event_cb, NULL);
+    int rc = ble_gap_disc(s_own_addr_type, BLE_SCAN_BURST_MS, &params, gap_event_cb, NULL);
     if (rc != 0 && rc != BLE_HS_EALREADY) {
         ESP_LOGW(TAG, "ble_gap_disc failed: rc=%d", rc);
     } else {
-        ESP_LOGI(TAG, "Scanning for BLE-MIDI pedals (M-VAVE Chocolate / Sonicake / etc.)...");
+        ESP_LOGI(TAG, "BLE-MIDI scan burst (%ds)...", BLE_SCAN_BURST_MS / 1000);
     }
 }
 
@@ -347,6 +370,12 @@ static void nimble_host_task(void *param)
 esp_err_t ble_midi_init(ble_midi_state_cb_t state_cb)
 {
     s_state_cb = state_cb;
+    const esp_timer_create_args_t targs = {
+        .callback = scan_backoff_cb,
+        .name = "ble_scan_pause",
+    };
+    esp_timer_create(&targs, &s_scan_backoff_timer);
+
     esp_err_t err = nimble_port_init();
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "nimble_port_init failed: %s", esp_err_to_name(err));
@@ -373,6 +402,9 @@ void ble_midi_disconnect(void)
 {
     ESP_LOGI(TAG, "User requested BLE-MIDI disconnect (pausing auto-scan)");
     s_auto_scan = false;
+    if (s_scan_backoff_timer) {
+        esp_timer_stop(s_scan_backoff_timer);
+    }
     ble_gap_disc_cancel();
     if (s_connected && s_conn_handle != BLE_HS_CONN_HANDLE_NONE) {
         ble_gap_terminate(s_conn_handle, BLE_ERR_REM_USER_CONN_TERM);

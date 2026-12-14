@@ -1,4 +1,5 @@
 #include "wifi_prov.h"
+#include "power_mgr.h"
 #include "status_led.h"
 
 #include <string.h>
@@ -160,6 +161,17 @@ static void start_ap_mode(void)
     ESP_LOGI(TAG, "Setup AP started: SSID='%s' -> open http://192.168.4.1", AP_SSID);
 }
 
+static TaskHandle_t s_boot_task = NULL;
+
+static void IRAM_ATTR boot_btn_isr(void *arg)
+{
+    BaseType_t hp_woken = pdFALSE;
+    if (s_boot_task) {
+        vTaskNotifyGiveFromISR(s_boot_task, &hp_woken);
+        portYIELD_FROM_ISR(hp_woken);
+    }
+}
+
 static void boot_btn_task(void *arg)
 {
     gpio_config_t io = {
@@ -167,14 +179,24 @@ static void boot_btn_task(void *arg)
         .mode = GPIO_MODE_INPUT,
         .pull_up_en = GPIO_PULLUP_ENABLE,
         .pull_down_en = GPIO_PULLDOWN_DISABLE,
-        .intr_type = GPIO_INTR_DISABLE,
+        .intr_type = GPIO_INTR_NEGEDGE,
     };
     gpio_config(&io);
 
-    int held_ms = 0;
+    esp_err_t isr_err = gpio_install_isr_service(0);
+    if (isr_err == ESP_OK || isr_err == ESP_ERR_INVALID_STATE) {
+        gpio_isr_handler_add(BOOT_BTN_GPIO, boot_btn_isr, NULL);
+    }
+
     while (true) {
-        if (gpio_get_level(BOOT_BTN_GPIO) == 0) {
-            held_ms += 100;
+        // Sleep at 0% CPU until BOOT is pressed
+        ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+        power_mgr_note_activity();
+
+        int held_ms = 0;
+        while (gpio_get_level(BOOT_BTN_GPIO) == 0) {
+            vTaskDelay(pdMS_TO_TICKS(50));
+            held_ms += 50;
             if (held_ms >= BOOT_HOLD_RESET_MS) {
                 ESP_LOGW(TAG, "BOOT button held 3s -> clearing Wi-Fi credentials & rebooting");
                 status_led_set_state(LED_STATE_RESETTING);
@@ -182,10 +204,7 @@ static void boot_btn_task(void *arg)
                 vTaskDelay(pdMS_TO_TICKS(600));
                 esp_restart();
             }
-        } else {
-            held_ms = 0;
         }
-        vTaskDelay(pdMS_TO_TICKS(100));
     }
 }
 
@@ -196,7 +215,7 @@ esp_err_t wifi_prov_init(wifi_prov_mode_t *out_mode)
         return ESP_ERR_NO_MEM;
     }
 
-    xTaskCreatePinnedToCore(boot_btn_task, "boot_btn", 2048, NULL, 2, NULL, 0);
+    xTaskCreatePinnedToCore(boot_btn_task, "boot_btn", 2048, NULL, 2, &s_boot_task, 0);
 
     esp_netif_create_default_wifi_sta();
     wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
