@@ -28,6 +28,8 @@ static katana_proto_ws_broadcast_cb_t s_broadcast_cb;
 static volatile bool s_usb_connected = false;
 static volatile uint8_t s_model = KATANA_MODEL_UNKNOWN;
 static volatile bool s_editor_mode = false;
+static volatile bool s_ble_connected = false;
+static char s_ble_name[32] = {0};
 
 static uint8_t roland_checksum(const uint8_t *bytes, size_t len)
 {
@@ -74,13 +76,22 @@ static esp_err_t enqueue_roland_cmd(uint8_t cmd_type, const uint8_t addr[4],
     return enqueue_sysex(buf, total);
 }
 
-size_t katana_proto_build_status_frame(uint8_t out_buf[4])
+size_t katana_proto_build_status_frame(uint8_t *out_buf, size_t max_len)
 {
+    if (!out_buf || max_len < 5) return 0;
     out_buf[0] = WS_OP_STATUS;
     out_buf[1] = s_usb_connected ? 1 : 0;
     out_buf[2] = s_model;
     out_buf[3] = s_editor_mode ? 1 : 0;
-    return 4;
+    out_buf[4] = s_ble_connected ? 1 : 0;
+    size_t len = 5;
+    if (s_ble_connected && s_ble_name[0] != '\0') {
+        size_t nlen = strlen(s_ble_name);
+        if (len + nlen > max_len) nlen = max_len - len;
+        memcpy(&out_buf[len], s_ble_name, nlen);
+        len += nlen;
+    }
+    return len;
 }
 
 static void broadcast_status(void)
@@ -88,9 +99,23 @@ static void broadcast_status(void)
     if (!s_broadcast_cb) {
         return;
     }
-    uint8_t frame[4];
-    katana_proto_build_status_frame(frame);
-    s_broadcast_cb(frame, sizeof(frame));
+    uint8_t frame[KATANA_STATUS_MAX_LEN];
+    size_t len = katana_proto_build_status_frame(frame, sizeof(frame));
+    if (len > 0) {
+        s_broadcast_cb(frame, len);
+    }
+}
+
+void katana_proto_set_ble_state(bool connected, const char *peer_name)
+{
+    s_ble_connected = connected;
+    if (connected && peer_name) {
+        strncpy(s_ble_name, peer_name, sizeof(s_ble_name) - 1);
+        s_ble_name[sizeof(s_ble_name) - 1] = '\0';
+    } else {
+        s_ble_name[0] = '\0';
+    }
+    broadcast_status();
 }
 
 static void on_usb_state(bool connected)

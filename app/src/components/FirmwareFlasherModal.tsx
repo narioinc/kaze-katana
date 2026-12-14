@@ -14,8 +14,18 @@ interface FirmwareManifest {
   parts: FirmwarePart[];
 }
 
+interface GitHubRelease {
+  tag_name: string;
+  name: string;
+  published_at: string;
+  body: string;
+  html_url: string;
+}
+
 type FlashPhase = 'idle' | 'connecting' | 'flashing' | 'done' | 'error';
 type FlashMode = 'ota' | 'usb';
+
+const GH_REPO = 'narioinc/kaze-katana';
 
 interface FirmwareFlasherModalProps {
   host: string;
@@ -23,30 +33,68 @@ interface FirmwareFlasherModalProps {
 }
 
 export const FirmwareFlasherModal: React.FC<FirmwareFlasherModalProps> = ({ host, onClose }) => {
-  const [mode, setMode] = useState<FlashMode>('usb');
+  const isEmbedded = typeof __EMBEDDED_UI__ !== 'undefined' && __EMBEDDED_UI__;
+  const [mode, setMode] = useState<FlashMode>(isEmbedded ? 'ota' : 'usb');
+
+  // USB WebSerial state (Desktop app)
   const [manifest, setManifest] = useState<FirmwareManifest | null>(null);
   const [manifestErr, setManifestErr] = useState<string | null>(null);
-  const [phase, setPhase] = useState<FlashPhase>('idle');
   const [eraseAll, setEraseAll] = useState(false);
   const [chipName, setChipName] = useState<string | null>(null);
+
+  // GitHub Release OTA state (Embedded UI + optional on Desktop)
+  const [ghRelease, setGhRelease] = useState<GitHubRelease | null>(null);
+  const [ghLoading, setGhLoading] = useState(false);
+  const [ghErr, setGhErr] = useState<string | null>(null);
+  const [otaFile, setOtaFile] = useState<File | null>(null);
+
+  // Shared progress/status state
+  const [phase, setPhase] = useState<FlashPhase>('idle');
   const [progress, setProgress] = useState(0);
   const [stageLabel, setStageLabel] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [logs, setLogs] = useState<string[]>([]);
-  const [otaFile, setOtaFile] = useState<File | null>(null);
 
   const logEndRef = useRef<HTMLDivElement | null>(null);
   const webSerialSupported = typeof navigator !== 'undefined' && 'serial' in navigator;
 
+  // Load local USB manifest only in Desktop mode
   useEffect(() => {
+    if (isEmbedded) return;
     fetch('/firmware/manifest.json')
       .then((res) => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         return res.json() as Promise<FirmwareManifest>;
       })
       .then(setManifest)
-      .catch((err) => setManifestErr(`Local USB manifest not hosted here (${err.message}). Use Wi-Fi OTA tab to upload a .bin file.`));
-  }, []);
+      .catch((err) => setManifestErr(`Could not load /firmware/manifest.json (${err.message})`));
+  }, [isEmbedded]);
+
+  const checkGitHubLatest = () => {
+    setGhLoading(true);
+    setGhErr(null);
+    fetch(`https://api.github.com/repos/${GH_REPO}/releases/latest`)
+      .then((res) => {
+        if (!res.ok) throw new Error(`GitHub API HTTP ${res.status}`);
+        return res.json() as Promise<GitHubRelease>;
+      })
+      .then((rel) => {
+        setGhRelease(rel);
+        setGhLoading(false);
+      })
+      .catch((err) => {
+        setGhErr(`Could not check GitHub releases (${err.message})`);
+        setGhLoading(false);
+      });
+  };
+
+  // Auto-check GitHub releases when OTA tab is active
+  useEffect(() => {
+    if (mode === 'ota' && !ghRelease && !ghLoading) {
+      checkGitHubLatest();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode]);
 
   useEffect(() => {
     logEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -58,12 +106,11 @@ export const FirmwareFlasherModal: React.FC<FirmwareFlasherModalProps> = ({ host
     setLogs((prev) => [...prev.slice(-140), clean]);
   };
 
-  const handleOtaUpload = () => {
-    if (!otaFile) return;
+  const uploadOtaBlob = (blob: Blob | ArrayBuffer, label: string) => {
     setPhase('flashing');
     setErrorMsg(null);
     setProgress(0);
-    setStageLabel(`Uploading ${otaFile.name} to http://${host}/ota...`);
+    setStageLabel(`Flashing ${label} to http://${host}/ota...`);
 
     const xhr = new XMLHttpRequest();
     xhr.open('POST', `http://${host}/ota`, true);
@@ -73,7 +120,7 @@ export const FirmwareFlasherModal: React.FC<FirmwareFlasherModalProps> = ({ host
       if (ev.lengthComputable) {
         const pct = Math.min(100, Math.round((ev.loaded / ev.total) * 100));
         setProgress(pct);
-        setStageLabel(`Uploading ${otaFile.name} (${pct}%)...`);
+        setStageLabel(`Flashing ${label} (${pct}%)...`);
       }
     };
 
@@ -81,7 +128,7 @@ export const FirmwareFlasherModal: React.FC<FirmwareFlasherModalProps> = ({ host
       if (xhr.status >= 200 && xhr.status < 300) {
         setProgress(100);
         setPhase('done');
-        setStageLabel('OTA update accepted — ESP32-S3 is rebooting!');
+        setStageLabel('OTA complete — ESP32-S3 is resetting...');
       } else {
         setPhase('error');
         setErrorMsg(`OTA failed (HTTP ${xhr.status}): ${xhr.responseText || 'Check binary'}`);
@@ -93,7 +140,30 @@ export const FirmwareFlasherModal: React.FC<FirmwareFlasherModalProps> = ({ host
       setErrorMsg(`Could not reach http://${host}/ota`);
     };
 
-    xhr.send(otaFile);
+    xhr.send(blob);
+  };
+
+  const handleGitHubOta = async () => {
+    if (!ghRelease) return;
+    const tag = ghRelease.tag_name;
+    setPhase('connecting');
+    setErrorMsg(null);
+    setProgress(0);
+    setStageLabel(`Downloading ${tag} firmware from GitHub...`);
+
+    try {
+      // raw.githubusercontent.com supports CORS natively for browser-to-ESP32 OTA
+      const rawUrl = `https://raw.githubusercontent.com/${GH_REPO}/${encodeURIComponent(tag)}/app/public/firmware/kaze_katana.bin`;
+      const res = await fetch(rawUrl);
+      if (!res.ok) {
+        throw new Error(`Could not download ${tag} binary (HTTP ${res.status})`);
+      }
+      const buf = await res.arrayBuffer();
+      uploadOtaBlob(buf, `kaze_katana.bin (${tag})`);
+    } catch (err) {
+      setPhase('error');
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    }
   };
 
   const handleUsbFlash = async () => {
@@ -106,7 +176,11 @@ export const FirmwareFlasherModal: React.FC<FirmwareFlasherModalProps> = ({ host
     setLogs([]);
     setStageLabel('Select your ESP32-S3 USB port...');
 
-    let transport: { disconnect: () => Promise<void>; setDTR: (s: boolean) => Promise<void>; setRTS: (s: boolean) => Promise<void> } | null = null;
+    let transport: {
+      disconnect: () => Promise<void>;
+      setDTR: (s: boolean) => Promise<void>;
+      setRTS: (s: boolean) => Promise<void>;
+    } | null = null;
     try {
       const { ESPLoader, Transport } = await import('esptool-js');
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -205,19 +279,33 @@ export const FirmwareFlasherModal: React.FC<FirmwareFlasherModalProps> = ({ host
         <div className="modal-header">
           <div>
             <div className="section-caption" style={{ marginBottom: 4 }}>
-              ESP32-S3 FIRMWARE MANAGER
+              {isEmbedded ? 'WI-FI OTA UPDATER' : 'ESP32-S3 FIRMWARE MANAGER'}
             </div>
-            <h2 className="modal-title">Install / Update Kaze-Katana</h2>
+            <h2 className="modal-title">
+              {isEmbedded ? 'Update Kaze-Katana over Wi-Fi' : 'Install / Update Kaze-Katana'}
+            </h2>
           </div>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            <div className="segmented">
-              <button type="button" className={mode === 'usb' ? 'active' : ''} disabled={isBusy} onClick={() => setMode('usb')}>
-                USB WEBSERIAL
-              </button>
-              <button type="button" className={mode === 'ota' ? 'active' : ''} disabled={isBusy} onClick={() => setMode('ota')}>
-                WI-FI OTA
-              </button>
-            </div>
+            {!isEmbedded && (
+              <div className="segmented">
+                <button
+                  type="button"
+                  className={mode === 'usb' ? 'active' : ''}
+                  disabled={isBusy}
+                  onClick={() => setMode('usb')}
+                >
+                  USB WEBSERIAL
+                </button>
+                <button
+                  type="button"
+                  className={mode === 'ota' ? 'active' : ''}
+                  disabled={isBusy}
+                  onClick={() => setMode('ota')}
+                >
+                  WI-FI OTA
+                </button>
+              </div>
+            )}
             <button type="button" className="rack-btn" disabled={isBusy} onClick={onClose}>
               ✕
             </button>
@@ -226,16 +314,47 @@ export const FirmwareFlasherModal: React.FC<FirmwareFlasherModalProps> = ({ host
 
         {mode === 'ota' ? (
           <div className="flasher-info-box">
-            <div className="flasher-pkg-name">Wireless OTA Update (POST http://{host}/ota)</div>
-            <p className="flasher-tip">
-              Select a compiled <code>kaze_katana.bin</code> firmware file to update your ESP32-S3 wirelessly over Wi-Fi without plugging in a USB cable. Saved Wi-Fi credentials are preserved.
-            </p>
-            <input
-              type="file"
-              accept=".bin"
-              disabled={isBusy}
-              onChange={(e) => setOtaFile(e.target.files?.[0] ?? null)}
-            />
+            <div className="flasher-meta-row">
+              <div>
+                <div className="flasher-pkg-name">
+                  {ghLoading
+                    ? 'Checking GitHub for latest release...'
+                    : ghRelease
+                      ? `Latest GitHub Release: ${ghRelease.tag_name}`
+                      : 'GitHub Release Check'}
+                </div>
+                {ghRelease && (
+                  <div className="flasher-pkg-sub">
+                    Published {new Date(ghRelease.published_at).toLocaleDateString()} · Downloads{' '}
+                    <code>kaze_katana.bin</code> and flashes wirelessly via <code>/ota</code>
+                  </div>
+                )}
+              </div>
+              <button
+                type="button"
+                className="rack-btn"
+                disabled={ghLoading || isBusy}
+                onClick={checkGitHubLatest}
+              >
+                REFRESH
+              </button>
+            </div>
+
+            {ghErr && <div className="error-strip">{ghErr}</div>}
+
+            {ghRelease?.body && (
+              <pre className="release-notes-box">{ghRelease.body.slice(0, 600)}</pre>
+            )}
+
+            <div className="ota-manual-row">
+              <span className="flasher-pkg-sub">Or upload a local <code>kaze_katana.bin</code>:</span>
+              <input
+                type="file"
+                accept=".bin"
+                disabled={isBusy}
+                onChange={(e) => setOtaFile(e.target.files?.[0] ?? null)}
+              />
+            </div>
           </div>
         ) : !webSerialSupported ? (
           <div className="error-strip">
@@ -322,14 +441,32 @@ export const FirmwareFlasherModal: React.FC<FirmwareFlasherModalProps> = ({ host
             CLOSE
           </button>
           {mode === 'ota' ? (
-            <button
-              type="button"
-              className="rack-btn primary"
-              disabled={!otaFile || isBusy}
-              onClick={handleOtaUpload}
-            >
-              {isBusy ? `UPLOADING ${progress}%` : 'UPLOAD OTA'}
-            </button>
+            <>
+              {otaFile && (
+                <button
+                  type="button"
+                  className="rack-btn"
+                  disabled={isBusy}
+                  onClick={() => uploadOtaBlob(otaFile, otaFile.name)}
+                >
+                  UPLOAD FILE
+                </button>
+              )}
+              <button
+                type="button"
+                className="rack-btn primary"
+                disabled={!ghRelease || isBusy}
+                onClick={handleGitHubOta}
+              >
+                {isBusy
+                  ? phase === 'connecting'
+                    ? 'DOWNLOADING...'
+                    : `FLASHING ${progress}%`
+                  : ghRelease
+                    ? `DOWNLOAD & FLASH ${ghRelease.tag_name}`
+                    : 'CHECK GITHUB'}
+              </button>
+            </>
           ) : (
             <button
               type="button"

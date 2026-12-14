@@ -31,6 +31,8 @@ static volatile bool s_connected = false;
 static uint16_t s_conn_handle = BLE_HS_CONN_HANDLE_NONE;
 static uint16_t s_svc_end_handle = 0;
 static uint16_t s_midi_val_handle = 0;
+static char s_peer_name[32] = {0};
+static ble_midi_state_cb_t s_state_cb = NULL;
 
 // SysEx reassembly buffer across BLE-MIDI notifications
 static uint8_t s_sysex_buf[KATANA_MAX_SYSEX_LEN];
@@ -241,7 +243,14 @@ static int gap_event_cb(struct ble_gap_event *event, void *arg)
                 return 0;
             }
             if (adv_has_ble_midi_svc(&fields)) {
-                ESP_LOGI(TAG, "Found BLE-MIDI controller! Connecting...");
+                if (fields.name && fields.name_len > 0) {
+                    size_t n = fields.name_len < sizeof(s_peer_name) - 1 ? fields.name_len : sizeof(s_peer_name) - 1;
+                    memcpy(s_peer_name, fields.name, n);
+                    s_peer_name[n] = '\0';
+                } else {
+                    strncpy(s_peer_name, "BLE-MIDI", sizeof(s_peer_name) - 1);
+                }
+                ESP_LOGI(TAG, "Found BLE-MIDI controller '%s'! Connecting...", s_peer_name);
                 ble_gap_disc_cancel();
                 int rc = ble_gap_connect(s_own_addr_type, &event->disc.addr, 15000,
                                          NULL, gap_event_cb, NULL);
@@ -259,7 +268,8 @@ static int gap_event_cb(struct ble_gap_event *event, void *arg)
                 s_connected = true;
                 s_in_sysex = false;
                 s_sysex_len = 0;
-                ESP_LOGI(TAG, "BLE-MIDI pedal connected (handle=%u)", s_conn_handle);
+                ESP_LOGI(TAG, "BLE-MIDI pedal '%s' connected (handle=%u)", s_peer_name, s_conn_handle);
+                if (s_state_cb) s_state_cb(true, s_peer_name);
                 ble_gattc_disc_svc_by_uuid(s_conn_handle, &BLE_MIDI_SVC_UUID.u, on_svc_disc, NULL);
             } else {
                 ESP_LOGW(TAG, "BLE-MIDI connect failed (status=%d), resuming scan", event->connect.status);
@@ -274,6 +284,8 @@ static int gap_event_cb(struct ble_gap_event *event, void *arg)
             s_midi_val_handle = 0;
             s_in_sysex = false;
             s_sysex_len = 0;
+            s_peer_name[0] = '\0';
+            if (s_state_cb) s_state_cb(false, "");
             start_scan();
             return 0;
 
@@ -327,8 +339,9 @@ static void nimble_host_task(void *param)
     nimble_port_freertos_deinit();
 }
 
-esp_err_t ble_midi_init(void)
+esp_err_t ble_midi_init(ble_midi_state_cb_t state_cb)
 {
+    s_state_cb = state_cb;
     esp_err_t err = nimble_port_init();
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "nimble_port_init failed: %s", esp_err_to_name(err));
@@ -342,4 +355,11 @@ esp_err_t ble_midi_init(void)
 bool ble_midi_is_connected(void)
 {
     return s_connected;
+}
+
+void ble_midi_get_peer_name(char *out, size_t max_len)
+{
+    if (!out || max_len == 0) return;
+    strncpy(out, s_peer_name, max_len - 1);
+    out[max_len - 1] = '\0';
 }

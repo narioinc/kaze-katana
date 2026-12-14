@@ -260,7 +260,12 @@ static esp_err_t ws_handler(httpd_req_t *req)
     }
 
     if (buf[0] == WS_OP_PING) {
-        return send_ws_binary(req, buf, ws_pkt.len);
+        esp_err_t r = send_ws_binary(req, buf, ws_pkt.len);
+        // Also send current full STATUS (USB + BLE-MIDI pedal name) on ping
+        uint8_t status_frame[KATANA_STATUS_MAX_LEN];
+        size_t slen = katana_proto_build_status_frame(status_frame, sizeof(status_frame));
+        if (slen > 0) send_ws_binary(req, status_frame, slen);
+        return r;
     }
 
     uint8_t err_code = katana_proto_handle_ws_frame(buf, ws_pkt.len);

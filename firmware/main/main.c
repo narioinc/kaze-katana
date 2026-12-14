@@ -38,7 +38,7 @@ void app_main(void)
         udp_disc_start();
     }
     footswitch_init();
-    ble_midi_init();
+    ble_midi_init(katana_proto_set_ble_state);
 
     ESP_LOGI(TAG, "Kaze-Katana Bridge ready (Wi-Fi mode: %s)",
              mode == WIFI_PROV_MODE_STA ? "STA + Self-Hosted Studio" : "AP Setup");

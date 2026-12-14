@@ -3,6 +3,7 @@ import {
   decode2x7,
   decodeFrame,
   encode2x7,
+  encodePing,
   encodeQueryParam,
   encodeSetParam,
   KatanaStatus,
@@ -48,6 +49,8 @@ export function useKatana(): KatanaHook {
     usbConnected: false,
     model: 0,
     editorMode: false,
+    bleConnected: false,
+    bleName: '',
   });
   const [lastError, setLastError] = useState<string | null>(null);
   const [mem, setMem] = useState<Record<number, number>>({});
@@ -121,7 +124,8 @@ export function useKatana(): KatanaHook {
       ws.onopen = () => {
         if (wsRef.current !== ws) return;
         setConnState('connected');
-        // Auto-sync full live patch immediately on connect
+        // Request current STATUS (USB + BLE pedal name) and auto-sync full live patch
+        sendRaw(encodePing(1), ws);
         syncAll(ws);
       };
 

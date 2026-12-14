@@ -1,6 +1,6 @@
 {
   "name": "Kaze-Katana Bridge Firmware",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "chip": "ESP32-S3",
   "baudRate": 460800,
   "parts": [

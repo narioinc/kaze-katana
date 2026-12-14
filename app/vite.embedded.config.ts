@@ -4,6 +4,9 @@ import { viteSingleFile } from 'vite-plugin-singlefile';
 
 export default defineConfig({
   plugins: [react(), viteSingleFile()],
+  define: {
+    __EMBEDDED_UI__: true,
+  },
   publicDir: false,
   build: {
     outDir: 'dist-embedded',

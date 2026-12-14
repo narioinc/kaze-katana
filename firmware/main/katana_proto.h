@@ -41,10 +41,18 @@ esp_err_t katana_proto_init(katana_proto_ws_broadcast_cb_t broadcast_cb);
  */
 uint8_t katana_proto_handle_ws_frame(const uint8_t *frame, size_t len);
 
+#define KATANA_STATUS_MAX_LEN 40
+
 /**
- * @brief Build the 4-byte WS_OP_STATUS frame into out_buf (must be >= 4 bytes).
+ * @brief Build the WS_OP_STATUS frame into out_buf (up to KATANA_STATUS_MAX_LEN bytes):
+ *        [WS_OP_STATUS][usb_conn][model][editor_mode][ble_conn][ble_name...]
  */
-size_t katana_proto_build_status_frame(uint8_t out_buf[4]);
+size_t katana_proto_build_status_frame(uint8_t *out_buf, size_t max_len);
+
+/**
+ * @brief Update BLE-MIDI pedal connection state and broadcast WS_OP_STATUS.
+ */
+void katana_proto_set_ble_state(bool connected, const char *peer_name);
 
 #ifdef __cplusplus
 }

@@ -21,6 +21,8 @@ export interface KatanaStatus {
   usbConnected: boolean;
   model: number;
   editorMode: boolean;
+  bleConnected: boolean;
+  bleName: string;
 }
 
 export type DecodedFrame =
@@ -73,6 +75,11 @@ export function decodeFrame(buf: ArrayBuffer): DecodedFrame | null {
           usbConnected: bytes[1] !== 0,
           model: bytes[2],
           editorMode: bytes[3] !== 0,
+          bleConnected: bytes.length >= 5 ? bytes[4] !== 0 : false,
+          bleName:
+            bytes.length > 5
+              ? new TextDecoder().decode(bytes.slice(5)).replace(/\0+$/, '')
+              : '',
         },
       };
     case WS_OP.PARAM_DATA: {

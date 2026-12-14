@@ -117,6 +117,15 @@ export const App: React.FC = () => {
 
         {/* Connection Bar */}
         <form className="conn-bar" onSubmit={handleHostSubmit}>
+          {katana.status.bleConnected && (
+            <span
+              className="ble-pill"
+              title={`Bluetooth MIDI pedal connected: ${katana.status.bleName || 'BLE-MIDI'}`}
+            >
+              <span className="led-dot led-blue" />
+              BLE: {katana.status.bleName || 'PEDAL'}
+            </span>
+          )}
           <span
             className={`conn-led ${
               katana.connState === 'connected'

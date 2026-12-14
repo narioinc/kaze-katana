@@ -239,6 +239,49 @@ body,
   box-shadow: 0 0 7px var(--green);
 }
 
+.led-blue {
+  background: #38bdf8;
+  box-shadow: 0 0 7px #38bdf8;
+}
+
+.ble-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #10202e;
+  border: 1px solid #1e4b70;
+  border-radius: 4px;
+  color: #bae6fd;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 5px 8px;
+  white-space: nowrap;
+}
+
+.release-notes-box {
+  margin: 0;
+  padding: 8px 10px;
+  background: #0a0c0e;
+  border: 1px solid var(--border-subtle);
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--text-muted);
+  max-height: 120px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+}
+
+.ota-manual-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
+}
+
 .led-off {
   background: #333842;
 }
