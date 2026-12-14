@@ -92,6 +92,10 @@ static const char *ch_label(uint8_t ch_id)
     return (ch_id <= 8) ? NAMES[ch_id] : "?";
 }
 
+static int64_t s_last_nonzero_pc_us = 0;
+static uint8_t s_last_pc_val = 0xFF;
+static int64_t s_last_pc_us = 0;
+
 static void handle_midi_msg(uint8_t status, uint8_t d1, uint8_t d2)
 {
     uint8_t type = status & 0xF0;
@@ -100,6 +104,20 @@ static void handle_midi_msg(uint8_t status, uint8_t d1, uint8_t d2)
 
     if (type == 0xC0) {
         // Program Change (0..8 -> PANEL, A1..A4, B1..B4)
+        int64_t now = esp_timer_get_time();
+        // Sonicake Pocket Control sends up to 16 slots per stomp; unused slots default to PC 0.
+        // Ignore trailing PC 0 burst within 1.2s of a non-zero PC, and deduplicate rapid repeat PCs.
+        if (d1 == 0 && (now - s_last_nonzero_pc_us) < 1200000LL) {
+            return;
+        }
+        if (d1 == s_last_pc_val && (now - s_last_pc_us) < 250000LL) {
+            return;
+        }
+        s_last_pc_val = d1;
+        s_last_pc_us = now;
+        if (d1 != 0) {
+            s_last_nonzero_pc_us = now;
+        }
         katana_proto_emit_log(KATANA_LOG_BLE_RX, "%s PC ch%u #%u -> CH %s",
                               peer, ch, d1, d1 <= 8 ? ch_label(d1) : "unmapped");
         send_katana_channel(d1);
