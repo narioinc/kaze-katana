@@ -41,6 +41,8 @@ static uint16_t s_svc_start_handle = 0;
 static uint16_t s_svc_end_handle = 0;
 static uint16_t s_midi_val_handle = 0;
 static uint16_t s_cccd_handle = 0;
+static uint16_t s_alt_notify_handle = 0;
+static uint16_t s_alt_cccd_handle = 0;
 static bool s_cccd_subscribed = false;
 static char s_peer_name[32] = {0};
 static ble_midi_state_cb_t s_state_cb = NULL;
@@ -256,6 +258,53 @@ static int parse_ble_midi_packet(const uint8_t *data, size_t len)
 // NimBLE GATT Discovery & GAP Central Callbacks
 // ============================================================================
 
+static int on_alt_cccd_write(uint16_t conn_handle, const struct ble_gatt_error *error,
+                             struct ble_gatt_attr *attr, void *arg)
+{
+    ESP_LOGI(TAG, "Alt CCCD (0x%04X) subscribe status=%d", s_alt_cccd_handle, error->status);
+    katana_proto_emit_log(KATANA_LOG_SYS, "Alt chr 0x%04X cccd=0x%04X sub=%d",
+                          s_alt_notify_handle, s_alt_cccd_handle, error->status);
+    return 0;
+}
+
+static int on_alt_dsc_disc(uint16_t conn_handle, const struct ble_gatt_error *error,
+                           uint16_t chr_val_handle, const struct ble_gatt_dsc *dsc, void *arg)
+{
+    if (error->status == 0 && dsc) {
+        if (ble_uuid_cmp(&dsc->uuid.u, BLE_UUID16_DECLARE(0x2902)) == 0) {
+            s_alt_cccd_handle = dsc->handle;
+        }
+        return 0;
+    }
+    if (error->status == BLE_HS_EDONE && s_alt_cccd_handle != 0) {
+        uint8_t val[2] = {0x01, 0x00};
+        ble_gattc_write_flat(conn_handle, s_alt_cccd_handle, val, sizeof(val), on_alt_cccd_write, NULL);
+    }
+    return 0;
+}
+
+static int on_alt_chr_disc(uint16_t conn_handle, const struct ble_gatt_error *error,
+                           const struct ble_gatt_chr *chr, void *arg)
+{
+    if (error->status == 0 && chr) {
+        char ustr[BLE_UUID_STR_LEN];
+        ble_uuid_to_str(&chr->uuid.u, ustr);
+        ESP_LOGI(TAG, "Alt chr: uuid=%s val=0x%04X props=0x%02X", ustr, chr->val_handle, chr->properties);
+        katana_proto_emit_log(KATANA_LOG_SYS, "Alt chr %s h=0x%04X p=0x%02X",
+                              ustr, chr->val_handle, chr->properties);
+        if ((chr->properties & (BLE_GATT_CHR_PROP_NOTIFY | BLE_GATT_CHR_PROP_INDICATE)) &&
+            s_alt_notify_handle == 0) {
+            s_alt_notify_handle = chr->val_handle;
+        }
+        return 0;
+    }
+    if (error->status == BLE_HS_EDONE && s_alt_notify_handle != 0) {
+        ble_gattc_disc_all_dscs(conn_handle, s_alt_notify_handle, s_alt_notify_handle + 2,
+                                on_alt_dsc_disc, NULL);
+    }
+    return 0;
+}
+
 static int on_cccd_write(uint16_t conn_handle, const struct ble_gatt_error *error,
                          struct ble_gatt_attr *attr, void *arg)
 {
@@ -263,6 +312,10 @@ static int on_cccd_write(uint16_t conn_handle, const struct ble_gatt_error *erro
         s_cccd_subscribed = true;
         ESP_LOGI(TAG, "Subscribed to BLE-MIDI notifications (cccd=0x%04X)", s_cccd_handle);
         katana_proto_emit_log(KATANA_LOG_SYS, "BLE-MIDI subscribed (cccd=0x%04X)", s_cccd_handle);
+        // Also inspect & subscribe to alternate service characteristics (e.g. Sonicake 0xAE01)
+        s_alt_notify_handle = 0;
+        s_alt_cccd_handle = 0;
+        ble_gattc_disc_all_chrs(conn_handle, s_svc_end_handle + 1, 0xFFFF, on_alt_chr_disc, NULL);
     } else if (error->status == (BLE_HS_ERR_ATT_BASE + BLE_ATT_ERR_INSUFFICIENT_AUTHEN) ||
                error->status == (BLE_HS_ERR_ATT_BASE + BLE_ATT_ERR_INSUFFICIENT_ENC)) {
         ESP_LOGW(TAG, "CCCD write requires encryption (status=%d) -> initiating BLE pairing", error->status);
@@ -512,15 +565,18 @@ static int gap_event_cb(struct ble_gap_event *event, void *arg)
             uint16_t om_len = OS_MBUF_PKTLEN(event->notify_rx.om);
             if (om_len > 0 && om_len <= sizeof(buf)) {
                 if (ble_hs_mbuf_to_flat(event->notify_rx.om, buf, sizeof(buf), &om_len) == 0) {
-                    ESP_LOGI(TAG, "BLE NOTIFY RX (%u bytes): %02X %02X %02X %02X %02X",
-                             om_len,
+                    ESP_LOGI(TAG, "BLE NOTIFY RX h=0x%04X (%uB): %02X %02X %02X %02X %02X",
+                             event->notify_rx.attr_handle, om_len,
                              om_len > 0 ? buf[0] : 0, om_len > 1 ? buf[1] : 0,
                              om_len > 2 ? buf[2] : 0, om_len > 3 ? buf[3] : 0,
                              om_len > 4 ? buf[4] : 0);
-                    int n = parse_ble_midi_packet(buf, om_len);
+                    int n = (event->notify_rx.attr_handle == s_midi_val_handle)
+                                ? parse_ble_midi_packet(buf, om_len)
+                                : 0;
                     if (n == 0) {
-                        katana_proto_emit_log(KATANA_LOG_BLE_RX, "%s raw (%uB): %02X %02X %02X %02X %02X",
-                                              s_peer_name[0] ? s_peer_name : "BLE", om_len,
+                        katana_proto_emit_log(KATANA_LOG_BLE_RX, "%s h=0x%04X (%uB): %02X %02X %02X %02X %02X",
+                                              s_peer_name[0] ? s_peer_name : "BLE",
+                                              event->notify_rx.attr_handle, om_len,
                                               om_len > 0 ? buf[0] : 0, om_len > 1 ? buf[1] : 0,
                                               om_len > 2 ? buf[2] : 0, om_len > 3 ? buf[3] : 0,
                                               om_len > 4 ? buf[4] : 0);

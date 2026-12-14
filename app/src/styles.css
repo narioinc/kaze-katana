@@ -1367,6 +1367,9 @@ body,
   display: flex;
   flex-direction: column;
   gap: 3px;
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
 }
 
 .logs-empty {

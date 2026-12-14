@@ -29,12 +29,21 @@ const BADGE_LABEL: Record<LogSource, string> = {
 export const MidiLogsDeck: React.FC<MidiLogsDeckProps> = ({ logs, onClear, onClose }) => {
   const [filter, setFilter] = useState<Filter>('ALL');
   const [paused, setPaused] = useState(false);
+  const [copied, setCopied] = useState(false);
   const bodyRef = useRef<HTMLDivElement | null>(null);
 
   const visible = useMemo(
     () => (filter === 'ALL' ? logs : logs.filter((l) => l.source === filter)),
     [logs, filter]
   );
+
+  const handleCopy = () => {
+    const text = visible.map((e) => `${e.time} [${BADGE_LABEL[e.source]}] ${e.message}`).join('\n');
+    navigator.clipboard?.writeText(text).then(() => {
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1500);
+    });
+  };
 
   useEffect(() => {
     if (!paused && bodyRef.current) {
@@ -70,6 +79,9 @@ export const MidiLogsDeck: React.FC<MidiLogsDeckProps> = ({ logs, onClear, onClo
             onClick={() => setPaused((p) => !p)}
           >
             {paused ? 'RESUME' : 'PAUSE'}
+          </button>
+          <button type="button" className="rack-btn" onClick={handleCopy} disabled={visible.length === 0}>
+            {copied ? 'COPIED' : 'COPY'}
           </button>
           <button type="button" className="rack-btn" onClick={onClear}>
             CLEAR
