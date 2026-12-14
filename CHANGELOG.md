@@ -2,6 +2,24 @@
 
 All notable changes to **Kaze-Katana (風 · 刀)** are documented in this file.
 
+## [v0.4.0] - 2026-12-14
+
+### Firmware (`ESP32-S3`, ESP-IDF v6.1.1)
+- **Battery Power Management & Sleep (`power_mgr.c/.h`, `sdkconfig.defaults`):**
+  - Enabled Dynamic Frequency Scaling (**40–160 MHz**) and FreeRTOS Tickless Idle while preserving USB-OTG 48 MHz PLL stability.
+  - Adaptive Wi-Fi modem sleep: `WIFI_PS_MAX_MODEM` when idle, `WIFI_PS_MIN_MODEM` when a Studio UI client is connected, `WIFI_PS_NONE` during Wi-Fi OTA, plus 15 dBm TX power cap.
+  - **5-Minute Auto Deep Sleep:** Automatically powers down BLE, Wi-Fi, and RGB LED when Katana USB is disconnected and no UI client is active for 5 minutes (`ext0` wake on `BOOT` / `GPIO 0`).
+  - **Duty-Cycled BLE-MIDI Scanning:** 5 s burst scan (25% window) + 15 s radio-off pause when unpaired, with instant resume on reconnect.
+  - **Event-Driven LED & Interrupt Buttons:** Eliminated 20 Hz RMT polling on `status_led.c` (adds a 60 ms dim green heartbeat every 5 s after 30 s idle) and switched `footswitch.c` + `BOOT` button to GPIO hardware interrupts (0% idle CPU).
+- **BLE-MIDI Disconnect & Reconnect Control (`WS_OP_BLE_CTRL = 0x08`):** Allows disconnecting a paired BLE-MIDI pedal and pausing auto-scan, then resuming auto-connect on demand.
+
+### Wireless Katana Studio (`app/`)
+- **Clickable BLE Status Pill:** Click `BLE: <name>` to disconnect via confirmation modal; click `BLE: <name> (OFF)` to immediately resume auto-reconnect.
+- **Embedded OTA Version Check & Themed Scrollbars:** Shows "Already up to date" when running the latest GitHub Release; styled dark custom scrollbars across the Signal Chain.
+
+### Documentation (`docs/`)
+- **Full Docusaurus v3 Documentation Site:** Dedicated feature pages and child subpages with live UI screenshots, plus full hardware documentation covering `BOOT`/`RST` buttons, SPDT power switch, 6-button DIY GPIO footswitch, RGB + TP4056 LEDs, battery & sleep modes, 3D enclosure, and the binary WebSocket protocol.
+
 ## [v0.3.0] - 2026-12-14
 
 ### Firmware (`ESP32-S3`, ESP-IDF v6.1.1)

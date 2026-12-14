@@ -1,0 +1,40 @@
+:root {
+  --ifm-color-primary: #d98218;
+  --ifm-color-primary-dark: #c37515;
+  --ifm-color-primary-darker: #b86e14;
+  --ifm-color-primary-darkest: #985b10;
+  --ifm-color-primary-light: #e5932e;
+  --ifm-color-primary-lighter: #e89c3e;
+  --ifm-color-primary-lightest: #efb267;
+  --ifm-code-font-size: 92%;
+}
+
+[data-theme='dark'] {
+  --ifm-color-primary: #e59922;
+  --ifm-color-primary-dark: #d68a14;
+  --ifm-color-primary-darker: #ca8213;
+  --ifm-color-primary-darkest: #a66b10;
+  --ifm-color-primary-light: #e8a53b;
+  --ifm-color-primary-lighter: #eaac49;
+  --ifm-color-primary-lightest: #f0c072;
+  --ifm-background-color: #111316;
+  --ifm-background-surface-color: #181b20;
+  --ifm-navbar-background-color: #14171c;
+  --ifm-footer-background-color: #0d0f12;
+}
+
+.markdown img {
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  margin: 0.75rem 0 1.25rem;
+}
+
+.led-swatch {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  margin-right: 6px;
+  vertical-align: middle;
+}
