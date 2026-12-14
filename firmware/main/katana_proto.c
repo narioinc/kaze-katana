@@ -110,6 +110,12 @@ static void broadcast_status(void)
     }
 }
 
+void katana_proto_broadcast_raw(const uint8_t *frame, size_t len)
+{
+    if (!s_broadcast_cb || !frame || len == 0) return;
+    s_broadcast_cb(frame, len);
+}
+
 void katana_proto_emit_log(uint8_t src, const char *fmt, ...)
 {
     if (!s_broadcast_cb || !fmt) return;
@@ -245,6 +251,11 @@ static void on_sysex_rx(const uint8_t *data, size_t len)
         katana_proto_emit_log(KATANA_LOG_USB_RX, "%s", summary);
 
         if (s_broadcast_cb) {
+            // Track active Katana channel for BLE CH_NEXT / CH_PREV virtual actions
+            if (payload_and_addr >= 6 &&
+                data[8] == 0x00 && data[9] == 0x01 && data[10] == 0x00 && data[11] == 0x00) {
+                ble_midi_notify_channel(data[13]);
+            }
             // Forward as compact binary frame: [WS_OP_PARAM_DATA][addr:4B][data:N]
             uint8_t frame[1 + KATANA_MAX_SYSEX_LEN];
             frame[0] = WS_OP_PARAM_DATA;
@@ -353,6 +364,30 @@ uint8_t katana_proto_handle_ws_frame(const uint8_t *frame, size_t len)
             broadcast_status();
         } else {
             return KATANA_ERR_BAD_FRAME;
+        }
+        return 0;
+    }
+
+    if (op == WS_OP_BLE_MAP) {
+        if (len < 2) {
+            return KATANA_ERR_BAD_FRAME;
+        }
+        if (frame[1] == 1) {
+            if (len < 3) return KATANA_ERR_BAD_FRAME;
+            uint8_t count = frame[2];
+            if (count > BLE_MIDI_MAX_RULES || len < (size_t)(3 + count * sizeof(ble_midi_rule_t))) {
+                return KATANA_ERR_BAD_FRAME;
+            }
+            ble_midi_set_map((const ble_midi_rule_t *)&frame[3], count);
+        } else if (frame[1] == 2) {
+            ble_midi_reset_map();
+        } else if (frame[1] != 0) {
+            return KATANA_ERR_BAD_FRAME;
+        }
+        uint8_t resp[2 + BLE_MIDI_MAX_RULES * sizeof(ble_midi_rule_t)];
+        size_t rlen = ble_midi_build_map_frame(resp, sizeof(resp));
+        if (rlen > 0) {
+            katana_proto_broadcast_raw(resp, rlen);
         }
         return 0;
     }

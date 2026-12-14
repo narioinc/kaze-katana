@@ -17,8 +17,10 @@ extern "C" {
 #define WS_OP_STATUS      0x05  // S->C: [0x05][usb_conn][model][editor_mode]
 #define WS_OP_ERROR       0x06  // S->C: [0x06][err_code]
 #define WS_OP_PING        0x07  // Both: [0x07][optional payload]
-#define WS_OP_BLE_CTRL    0x08  // C->S: [0x08][0=disconnect, 1=reconnect]
+#define WS_OP_BLE_CTRL    0x08  // C->S: [0x08][0=disconnect, 1=reconnect, 2+target]
 #define WS_OP_LOG         0x09  // S->C: [0x09][log_src][UTF-8 text...]
+#define WS_OP_BLE_MAP     0x0A  // Both: [0x0A][0=get, 1=set+count+rules, 2=reset] / S->C: [0x0A][count][rules...]
+#define WS_OP_BLE_EVENT   0x0B  // S->C: [0x0B][status][d1][d2] (for MIDI Learn)
 
 // Log source IDs for WS_OP_LOG
 #define KATANA_LOG_SYS    0x00
@@ -67,6 +69,11 @@ void katana_proto_set_ble_state(uint8_t ble_state, const char *peer_name);
  * @brief Broadcast a compact live log line to connected WebSocket clients ([WS_OP_LOG][src][text]).
  */
 void katana_proto_emit_log(uint8_t src, const char *fmt, ...);
+
+/**
+ * @brief Broadcast a raw binary frame to connected WebSocket clients (e.g. WS_OP_BLE_MAP / WS_OP_BLE_EVENT).
+ */
+void katana_proto_broadcast_raw(const uint8_t *frame, size_t len);
 
 #ifdef __cplusplus
 }

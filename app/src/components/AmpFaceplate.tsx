@@ -16,6 +16,8 @@ export const AmpFaceplate: React.FC<AmpFaceplateProps> = ({ katana }) => {
   const treble = katana.getByte(ADDR.AMP_TREBLE, 50);
   const presence = katana.getByte(ADDR.AMP_PRESENCE, 50);
   const bright = katana.getByte(ADDR.AMP_BRIGHT, 0) === 1;
+  const soloOn = katana.getByte(ADDR.AMP_SOLO_SW, 0) === 1;
+  const soloLevel = katana.getByte(ADDR.AMP_SOLO_LEVEL, 50);
   const masterOut = katana.getByte(ADDR.FOOT_VOL, 100);
   const cabRes = katana.getByte(ADDR.CAB_RESONANCE, 1);
 
@@ -72,6 +74,15 @@ export const AmpFaceplate: React.FC<AmpFaceplateProps> = ({ katana }) => {
             <span className={`led-dot ${bright ? 'led-amber' : ''}`} />
             BRIGHT
           </button>
+          <button
+            type="button"
+            className={`hw-toggle ${soloOn ? 'active-red' : ''}`}
+            onClick={() => katana.setByte(ADDR.AMP_SOLO_SW, soloOn ? 0 : 1)}
+            title="Preamp Solo Boost (0x6000002B)"
+          >
+            <span className={`led-dot ${soloOn ? 'led-red' : ''}`} />
+            SOLO
+          </button>
         </div>
         <select
           className="hw-select compact sneaky-select"
@@ -123,6 +134,16 @@ export const AmpFaceplate: React.FC<AmpFaceplateProps> = ({ katana }) => {
             defaultValue={100}
             size="lg"
             onChange={(v) => katana.setByte(ADDR.FOOT_VOL, v)}
+          />
+          <RotaryKnob
+            label="SOLO LVL"
+            value={soloLevel}
+            min={0}
+            max={100}
+            defaultValue={50}
+            size="md"
+            accent={soloOn ? '#ef4444' : '#6b7280'}
+            onChange={(v) => katana.setByte(ADDR.AMP_SOLO_LEVEL, v)}
           />
         </div>
       </div>

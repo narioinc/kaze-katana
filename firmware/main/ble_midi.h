@@ -35,6 +35,45 @@ extern "C" {
 #define BLE_TARGET_POCKET_CONTROL  1
 #define BLE_TARGET_MVAVE_CHOCOLATE 2
 
+// Custom BLE-MIDI Mapping Table (persisted in NVS, up to 24 rules)
+#define BLE_MIDI_MAX_RULES 24
+
+#define BLE_MSG_NONE 0
+#define BLE_MSG_PC   1
+#define BLE_MSG_CC   2
+
+typedef enum {
+    BLE_ACT_NONE       = 0,
+    BLE_ACT_CH_PANEL   = 1,
+    BLE_ACT_CH_A1      = 2,
+    BLE_ACT_CH_A2      = 3,
+    BLE_ACT_CH_A3      = 4,
+    BLE_ACT_CH_A4      = 5,
+    BLE_ACT_CH_B1      = 6,
+    BLE_ACT_CH_B2      = 7,
+    BLE_ACT_CH_B3      = 8,
+    BLE_ACT_CH_B4      = 9,
+    BLE_ACT_CH_NEXT    = 10,
+    BLE_ACT_CH_PREV    = 11,
+    BLE_ACT_SOLO_BOOST = 12,
+    BLE_ACT_BOOSTER_SW = 13,
+    BLE_ACT_MOD_SW     = 14,
+    BLE_ACT_FX_SW      = 15,
+    BLE_ACT_DELAY_SW   = 16,
+    BLE_ACT_REVERB_SW  = 17,
+    BLE_ACT_EQ_SW      = 18,
+    BLE_ACT_TAP_TEMPO  = 19,
+    BLE_ACT_MASTER_VOL = 20,
+    BLE_ACT_WAH_EXPR   = 21,
+    BLE_ACT_GAIN_EXPR  = 22,
+} ble_midi_action_t;
+
+typedef struct __attribute__((packed)) {
+    uint8_t msg_type; // BLE_MSG_PC or BLE_MSG_CC
+    uint8_t number;   // PC # or CC # (0..127)
+    uint8_t action;   // ble_midi_action_t
+} ble_midi_rule_t;
+
 typedef void (*ble_midi_state_cb_t)(uint8_t ble_state, const char *peer_name);
 
 esp_err_t ble_midi_init(ble_midi_state_cb_t state_cb);
@@ -45,6 +84,12 @@ void ble_midi_disconnect(void);
 void ble_midi_reconnect(void);
 void ble_midi_set_target(uint8_t target);
 uint8_t ble_midi_get_target(void);
+
+// Custom mapping API
+void ble_midi_notify_channel(uint8_t ch_id);
+size_t ble_midi_build_map_frame(uint8_t *out_buf, size_t max_len);
+void ble_midi_set_map(const ble_midi_rule_t *rules, size_t count);
+void ble_midi_reset_map(void);
 
 #ifdef __cplusplus
 }

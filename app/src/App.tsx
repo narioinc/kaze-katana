@@ -9,6 +9,9 @@ import { EffectInspector } from './components/EffectInspector';
 import { FirmwareFlasherModal } from './components/FirmwareFlasherModal';
 import { GlobalSettingsModal, SavePatchModal } from './components/GlobalSettingsModal';
 import { MidiLogsDeck } from './components/MidiLogsDeck';
+import { MidiMapModal } from './components/MidiMapModal';
+import { GigModeModal } from './components/GigModeModal';
+import { PatchLibraryModal } from './components/PatchLibraryModal';
 
 export const App: React.FC = () => {
   const katana = useKatana();
@@ -18,6 +21,9 @@ export const App: React.FC = () => {
   const [showGlobal, setShowGlobal] = useState(false);
   const [showBleConfirm, setShowBleConfirm] = useState(false);
   const [showLogs, setShowLogs] = useState(false);
+  const [showMidiMap, setShowMidiMap] = useState(false);
+  const [showGigMode, setShowGigMode] = useState(false);
+  const [showLibrary, setShowLibrary] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [hostInput, setHostInput] = useState(katana.host);
   const [editingName, setEditingName] = useState(false);
@@ -242,11 +248,47 @@ export const App: React.FC = () => {
           <button type="button" className="rack-btn primary" onClick={() => setShowSave(true)}>
             SAVE TO CH
           </button>
+          <button type="button" className="rack-btn" onClick={() => setShowLibrary(true)}>
+            LIBRARY
+          </button>
           <button type="button" className="rack-btn" onClick={() => fileInputRef.current?.click()}>
             IMPORT .TSL
           </button>
           <button type="button" className="rack-btn" onClick={handleExportTSL}>
             EXPORT .TSL
+          </button>
+          <button
+            type="button"
+            className={`rack-btn ${katana.hasAbCompare ? 'primary' : ''}`}
+            onClick={() => {
+              katana.toggleAbCompare();
+              showToast(
+                katana.hasAbCompare
+                  ? `A/B Compare -> Slot ${katana.abSlot === 'A' ? 'B (Original)' : 'A (Edited)'}`
+                  : 'Captured A/B baseline snapshot — tweak knobs, then click A/B to compare'
+              );
+            }}
+            title="Capture baseline & toggle A/B tone comparison"
+          >
+            {katana.hasAbCompare ? `A/B (${katana.abSlot})` : 'A/B SNAP'}
+          </button>
+          <button
+            type="button"
+            className="rack-btn"
+            disabled={!katana.canUndo}
+            onClick={katana.undo}
+            title="Undo last parameter edit"
+          >
+            UNDO
+          </button>
+          <button
+            type="button"
+            className="rack-btn"
+            disabled={!katana.canRedo}
+            onClick={katana.redo}
+            title="Redo parameter edit"
+          >
+            REDO
           </button>
           <input
             ref={fileInputRef}
@@ -257,6 +299,17 @@ export const App: React.FC = () => {
           />
         </div>
         <div className="utility-group">
+          <button type="button" className="rack-btn primary" onClick={() => setShowGigMode(true)}>
+            GIG MODE
+          </button>
+          <button
+            type="button"
+            className="rack-btn"
+            onClick={() => setShowMidiMap(true)}
+            title="Customize BLE-MIDI pedal mappings & MIDI Learn"
+          >
+            MIDI MAP
+          </button>
           <button
             type="button"
             className={`rack-btn ${showLogs ? 'primary' : ''}`}
@@ -303,6 +356,15 @@ export const App: React.FC = () => {
       {showFlasher && <FirmwareFlasherModal host={katana.host} onClose={() => setShowFlasher(false)} />}
       {showSave && <SavePatchModal katana={katana} onClose={() => setShowSave(false)} />}
       {showGlobal && <GlobalSettingsModal katana={katana} onClose={() => setShowGlobal(false)} />}
+      {showMidiMap && (
+        <MidiMapModal katana={katana} onClose={() => setShowMidiMap(false)} onToast={showToast} />
+      )}
+      {showGigMode && (
+        <GigModeModal katana={katana} onClose={() => setShowGigMode(false)} onToast={showToast} />
+      )}
+      {showLibrary && (
+        <PatchLibraryModal katana={katana} onClose={() => setShowLibrary(false)} onToast={showToast} />
+      )}
       {showBleConfirm && (
         <div className="modal-backdrop" onClick={() => setShowBleConfirm(false)}>
           <div className="chain-modal confirm-modal" onClick={(e) => e.stopPropagation()}>

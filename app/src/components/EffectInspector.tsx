@@ -14,6 +14,7 @@ import {
 import { KatanaHook } from '../katana/useKatana';
 import { RotaryKnob } from './RotaryKnob';
 import { EffectBlockId } from './SignalChain';
+import { EqCurveSvg } from './EqCurveSvg';
 
 interface EffectInspectorProps {
   katana: KatanaHook;
@@ -327,17 +328,37 @@ export const EffectInspector: React.FC<EffectInspectorProps> = ({ katana, block 
         </div>
 
         {eqType === 0 ? (
-          <div className="inspector-body">
-            <RotaryKnob label="LOW CUT" value={katana.getByte(ADDR.EQ_PEQ_LOW_CUT, 0)} min={0} max={17} onChange={(v) => katana.setByte(ADDR.EQ_PEQ_LOW_CUT, v)} />
-            <RotaryKnob label="LOW GAIN" value={katana.getByte(ADDR.EQ_PEQ_LOW_GAIN, 20) - 20} min={-20} max={20} unit="dB" bipolar onChange={(v) => katana.setByte(ADDR.EQ_PEQ_LOW_GAIN, v + 20)} />
-            <RotaryKnob label="LO-MID G" value={katana.getByte(ADDR.EQ_PEQ_LM_GAIN, 20) - 20} min={-20} max={20} unit="dB" bipolar onChange={(v) => katana.setByte(ADDR.EQ_PEQ_LM_GAIN, v + 20)} />
-            <RotaryKnob label="HI-MID G" value={katana.getByte(ADDR.EQ_PEQ_HM_GAIN, 20) - 20} min={-20} max={20} unit="dB" bipolar onChange={(v) => katana.setByte(ADDR.EQ_PEQ_HM_GAIN, v + 20)} />
-            <RotaryKnob label="HIGH GAIN" value={katana.getByte(ADDR.EQ_PEQ_HIGH_GAIN, 20) - 20} min={-20} max={20} unit="dB" bipolar onChange={(v) => katana.setByte(ADDR.EQ_PEQ_HIGH_GAIN, v + 20)} />
-            <RotaryKnob label="HIGH CUT" value={katana.getByte(ADDR.EQ_PEQ_HIGH_CUT, 14)} min={0} max={14} onChange={(v) => katana.setByte(ADDR.EQ_PEQ_HIGH_CUT, v)} />
-            <RotaryKnob label="LEVEL" value={katana.getByte(ADDR.EQ_PEQ_LEVEL, 20) - 20} min={-20} max={20} unit="dB" bipolar onChange={(v) => katana.setByte(ADDR.EQ_PEQ_LEVEL, v + 20)} />
-          </div>
+          <>
+            <EqCurveSvg
+              maxDb={20}
+              bands={[
+                { label: 'LOW', db: katana.getByte(ADDR.EQ_PEQ_LOW_GAIN, 20) - 20 },
+                { label: 'LO-MID', db: katana.getByte(ADDR.EQ_PEQ_LM_GAIN, 20) - 20 },
+                { label: 'HI-MID', db: katana.getByte(ADDR.EQ_PEQ_HM_GAIN, 20) - 20 },
+                { label: 'HIGH', db: katana.getByte(ADDR.EQ_PEQ_HIGH_GAIN, 20) - 20 },
+              ]}
+            />
+            <div className="inspector-body">
+              <RotaryKnob label="LOW CUT" value={katana.getByte(ADDR.EQ_PEQ_LOW_CUT, 0)} min={0} max={17} onChange={(v) => katana.setByte(ADDR.EQ_PEQ_LOW_CUT, v)} />
+              <RotaryKnob label="LOW GAIN" value={katana.getByte(ADDR.EQ_PEQ_LOW_GAIN, 20) - 20} min={-20} max={20} unit="dB" bipolar onChange={(v) => katana.setByte(ADDR.EQ_PEQ_LOW_GAIN, v + 20)} />
+              <RotaryKnob label="LO-MID G" value={katana.getByte(ADDR.EQ_PEQ_LM_GAIN, 20) - 20} min={-20} max={20} unit="dB" bipolar onChange={(v) => katana.setByte(ADDR.EQ_PEQ_LM_GAIN, v + 20)} />
+              <RotaryKnob label="HI-MID G" value={katana.getByte(ADDR.EQ_PEQ_HM_GAIN, 20) - 20} min={-20} max={20} unit="dB" bipolar onChange={(v) => katana.setByte(ADDR.EQ_PEQ_HM_GAIN, v + 20)} />
+              <RotaryKnob label="HIGH GAIN" value={katana.getByte(ADDR.EQ_PEQ_HIGH_GAIN, 20) - 20} min={-20} max={20} unit="dB" bipolar onChange={(v) => katana.setByte(ADDR.EQ_PEQ_HIGH_GAIN, v + 20)} />
+              <RotaryKnob label="HIGH CUT" value={katana.getByte(ADDR.EQ_PEQ_HIGH_CUT, 14)} min={0} max={14} onChange={(v) => katana.setByte(ADDR.EQ_PEQ_HIGH_CUT, v)} />
+              <RotaryKnob label="LEVEL" value={katana.getByte(ADDR.EQ_PEQ_LEVEL, 20) - 20} min={-20} max={20} unit="dB" bipolar onChange={(v) => katana.setByte(ADDR.EQ_PEQ_LEVEL, v + 20)} />
+            </div>
+          </>
         ) : (
-          <div className="geq-rack">
+          <>
+            <EqCurveSvg
+              maxDb={24}
+              accent="#38bdf8"
+              bands={GEQ_BANDS.map((band, idx) => ({
+                label: band,
+                db: katana.getByte(ADDR.EQ_GEQ_BASE + idx, 24) - 24,
+              }))}
+            />
+            <div className="geq-rack">
             {GEQ_BANDS.map((band, idx) => {
               const addr = ADDR.EQ_GEQ_BASE + idx;
               const val = katana.getByte(addr, 24) - 24;
@@ -380,6 +401,7 @@ export const EffectInspector: React.FC<EffectInspectorProps> = ({ katana, block 
               })()}
             </div>
           </div>
+          </>
         )}
       </section>
     );

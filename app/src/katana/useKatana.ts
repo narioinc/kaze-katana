@@ -1,10 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  BleMidiEvent,
+  BleMidiRule,
   BleTarget,
   decode2x7,
   decodeFrame,
   encode2x7,
   encodeBleCtrl,
+  encodeBleMapGet,
+  encodeBleMapReset,
+  encodeBleMapSet,
   encodeBleTarget,
   encodePing,
   encodeQueryParam,
@@ -37,8 +42,24 @@ export interface KatanaHook {
   disconnectBle: () => void;
   reconnectBle: () => void;
   setBleTarget: (target: BleTarget) => void;
+  bleRules: BleMidiRule[];
+  lastBleEvent: BleMidiEvent | null;
+  requestBleMap: () => void;
+  saveBleMap: (rules: BleMidiRule[]) => void;
+  resetBleMap: () => void;
   logs: LogEntry[];
   clearLogs: () => void;
+  // A/B Compare, Undo/Redo, and Patch Snapshot
+  mem: Record<number, number>;
+  applyPatchBytes: (bytes: Record<number, number>) => void;
+  abSlot: 'A' | 'B';
+  hasAbCompare: boolean;
+  captureAbA: () => void;
+  toggleAbCompare: () => void;
+  canUndo: boolean;
+  canRedo: boolean;
+  undo: () => void;
+  redo: () => void;
 }
 
 const STORAGE_HOST_KEY = 'katana_bridge_host';
@@ -67,7 +88,23 @@ export function useKatana(): KatanaHook {
   const [lastError, setLastError] = useState<string | null>(null);
   const [mem, setMem] = useState<Record<number, number>>({});
   const [logs, setLogs] = useState<LogEntry[]>([]);
+  const [bleRules, setBleRules] = useState<BleMidiRule[]>([]);
+  const [lastBleEvent, setLastBleEvent] = useState<BleMidiEvent | null>(null);
+  const [abSlot, setAbSlot] = useState<'A' | 'B'>('A');
+  const [hasAbCompare, setHasAbCompare] = useState(false);
+  const [undoCount, setUndoCount] = useState(0);
+  const [redoCount, setRedoCount] = useState(0);
   const nextLogId = useRef(1);
+  const nextBleSeq = useRef(1);
+  const memRef = useRef<Record<number, number>>({});
+  const abSnapA = useRef<Record<number, number> | null>(null);
+  const abSnapB = useRef<Record<number, number> | null>(null);
+  const undoStack = useRef<{ addr: number; prev: number[]; next: number[] }[]>([]);
+  const redoStack = useRef<{ addr: number; prev: number[]; next: number[] }[]>([]);
+
+  useEffect(() => {
+    memRef.current = mem;
+  }, [mem]);
 
   const appendLog = useCallback((source: LogSource, message: string) => {
     const now = new Date();
@@ -123,6 +160,22 @@ export function useKatana(): KatanaHook {
     },
     [sendRaw]
   );
+
+  const requestBleMap = useCallback(() => {
+    sendRaw(encodeBleMapGet());
+  }, [sendRaw]);
+
+  const saveBleMap = useCallback(
+    (rules: BleMidiRule[]) => {
+      setBleRules(rules);
+      sendRaw(encodeBleMapSet(rules));
+    },
+    [sendRaw]
+  );
+
+  const resetBleMap = useCallback(() => {
+    sendRaw(encodeBleMapReset());
+  }, [sendRaw]);
 
   const syncAll = useCallback(
     (socket?: WebSocket | null) => {
@@ -185,6 +238,16 @@ export function useKatana(): KatanaHook {
           });
         } else if (decoded.kind === 'param') {
           setStatus((prev) => (prev.usbConnected ? prev : { ...prev, usbConnected: true }));
+          // Auto-sync full patch if BLE pedal or footswitch switched channel
+          if (decoded.addr === ADDR.PATCH_SEL && decoded.data.length >= 2) {
+            const newCh = decode2x7(decoded.data[0], decoded.data[1]);
+            const curB0 = memRef.current[ADDR.PATCH_SEL];
+            const curB1 = memRef.current[(ADDR.PATCH_SEL + 1) >>> 0];
+            const oldCh = curB0 !== undefined && curB1 !== undefined ? decode2x7(curB0, curB1) : -1;
+            if (oldCh >= 0 && newCh !== oldCh) {
+              window.setTimeout(() => syncAll(ws), 220);
+            }
+          }
           setMem((prev) => {
             const next = { ...prev };
             for (let i = 0; i < decoded.data.length; i++) {
@@ -194,6 +257,18 @@ export function useKatana(): KatanaHook {
           });
         } else if (decoded.kind === 'log') {
           appendLog(decoded.source, decoded.message);
+        } else if (decoded.kind === 'ble_map') {
+          setBleRules(decoded.rules);
+        } else if (decoded.kind === 'ble_event') {
+          const msgType = (decoded.status & 0xf0) === 0xc0 ? 1 : 2;
+          setLastBleEvent({
+            status: decoded.status,
+            msgType,
+            channel: (decoded.status & 0x0f) + 1,
+            d1: decoded.d1,
+            d2: decoded.d2,
+            seq: nextBleSeq.current++,
+          });
         } else if (decoded.kind === 'error') {
           const msgs: Record<number, string> = {
             1: 'Invalid command frame',
@@ -231,7 +306,25 @@ export function useKatana(): KatanaHook {
   }, []);
 
   const sendParamThrottled = useCallback(
-    (addr: number, bytes: Uint8Array) => {
+    (addr: number, bytes: Uint8Array, recordHistory = true) => {
+      if (recordHistory && addr >= 0x60000000 && addr < 0x60001000) {
+        const prevVals = Array.from({ length: bytes.length }, (_, i) => memRef.current[(addr + i) >>> 0] ?? 0);
+        const nextVals = Array.from(bytes);
+        if (prevVals.some((v, i) => v !== nextVals[i])) {
+          const stack = undoStack.current;
+          const top = stack[stack.length - 1];
+          // Coalesce rapid knob drags on the same address
+          if (top && top.addr === addr && top.next.length === nextVals.length) {
+            top.next = nextVals;
+          } else {
+            stack.push({ addr, prev: prevVals, next: nextVals });
+            if (stack.length > 40) stack.shift();
+          }
+          redoStack.current = [];
+          setUndoCount(stack.length);
+          setRedoCount(0);
+        }
+      }
       // Optimistically update local memory map for instant tactile knob feedback
       setMem((prev) => {
         const next = { ...prev };
@@ -325,6 +418,86 @@ export function useKatana(): KatanaHook {
     return s.trimEnd() || 'UNNAMED PATCH';
   }, [mem]);
 
+  const applyPatchBytes = useCallback(
+    (bytesMap: Record<number, number>) => {
+      const entries = Object.entries(bytesMap)
+        .map(([k, v]) => [Number(k), v] as [number, number])
+        .filter(([a]) => a >= 0x60000000 && a < 0x60001000)
+        .sort((a, b) => a[0] - b[0]);
+
+      // Group contiguous addresses into compact DT1 writes
+      let i = 0;
+      let delay = 0;
+      while (i < entries.length) {
+        const start = entries[i][0];
+        const chunk: number[] = [entries[i][1]];
+        i++;
+        while (i < entries.length && entries[i][0] === start + chunk.length && chunk.length < 32) {
+          chunk.push(entries[i][1]);
+          i++;
+        }
+        const payload = Uint8Array.from(chunk);
+        const capturedDelay = delay;
+        window.setTimeout(() => {
+          sendParamThrottled(start, payload, false);
+        }, capturedDelay);
+        delay += 22;
+      }
+    },
+    [sendParamThrottled]
+  );
+
+  const extractPatchSnapshot = useCallback((): Record<number, number> => {
+    const snap: Record<number, number> = {};
+    for (const [k, v] of Object.entries(memRef.current)) {
+      const a = Number(k);
+      if (a >= 0x60000000 && a < 0x60001000) snap[a] = v;
+    }
+    return snap;
+  }, []);
+
+  const captureAbA = useCallback(() => {
+    abSnapA.current = extractPatchSnapshot();
+    abSnapB.current = null;
+    setAbSlot('A');
+    setHasAbCompare(true);
+  }, [extractPatchSnapshot]);
+
+  const toggleAbCompare = useCallback(() => {
+    if (!abSnapA.current) {
+      captureAbA();
+      return;
+    }
+    if (abSlot === 'A') {
+      abSnapB.current = extractPatchSnapshot();
+      applyPatchBytes(abSnapA.current);
+      setAbSlot('B');
+    } else {
+      if (abSnapB.current) {
+        applyPatchBytes(abSnapB.current);
+      }
+      setAbSlot('A');
+    }
+  }, [abSlot, applyPatchBytes, captureAbA, extractPatchSnapshot]);
+
+  const undo = useCallback(() => {
+    const item = undoStack.current.pop();
+    if (!item) return;
+    redoStack.current.push(item);
+    sendParamThrottled(item.addr, Uint8Array.from(item.prev), false);
+    setUndoCount(undoStack.current.length);
+    setRedoCount(redoStack.current.length);
+  }, [sendParamThrottled]);
+
+  const redo = useCallback(() => {
+    const item = redoStack.current.pop();
+    if (!item) return;
+    undoStack.current.push(item);
+    sendParamThrottled(item.addr, Uint8Array.from(item.next), false);
+    setUndoCount(undoStack.current.length);
+    setRedoCount(redoStack.current.length);
+  }, [sendParamThrottled]);
+
   return {
     host,
     setHost,
@@ -345,7 +518,22 @@ export function useKatana(): KatanaHook {
     disconnectBle,
     reconnectBle,
     setBleTarget,
+    bleRules,
+    lastBleEvent,
+    requestBleMap,
+    saveBleMap,
+    resetBleMap,
     logs,
     clearLogs,
+    mem,
+    applyPatchBytes,
+    abSlot,
+    hasAbCompare,
+    captureAbA,
+    toggleAbCompare,
+    canUndo: undoCount > 0,
+    canRedo: redoCount > 0,
+    undo,
+    redo,
   };
 }

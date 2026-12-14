@@ -80,19 +80,145 @@ static void send_katana_u8(uint32_t addr, uint8_t val)
     status_led_flash_activity();
 }
 
+static uint8_t s_current_channel = 0;
+
 static void send_katana_channel(uint8_t ch_id)
 {
     if (ch_id > 8) return;
+    s_current_channel = ch_id;
     uint8_t frame[7] = {WS_OP_SET_PARAM, 0x00, 0x01, 0x00, 0x00, 0x00, ch_id};
     katana_proto_handle_ws_frame(frame, sizeof(frame));
+    // Also notify Studio UI of channel change so it auto-syncs knobs/effects
+    uint8_t ui_frame[7] = {WS_OP_PARAM_DATA, 0x00, 0x01, 0x00, 0x00, 0x00, ch_id};
+    katana_proto_broadcast_raw(ui_frame, sizeof(ui_frame));
     status_led_flash_activity();
-    ESP_LOGI(TAG, "BLE-MIDI PC -> Katana Channel %u", ch_id);
+    ESP_LOGI(TAG, "BLE-MIDI -> Katana Channel %u", ch_id);
 }
 
 static const char *ch_label(uint8_t ch_id)
 {
     static const char *NAMES[9] = {"PANEL", "A1", "A2", "A3", "A4", "B1", "B2", "B3", "B4"};
     return (ch_id <= 8) ? NAMES[ch_id] : "?";
+}
+
+static const char *action_label(uint8_t act)
+{
+    static const char *NAMES[] = {
+        "NONE", "CH PANEL", "CH A1", "CH A2", "CH A3", "CH A4",
+        "CH B1", "CH B2", "CH B3", "CH B4", "CH NEXT", "CH PREV",
+        "SOLO BOOST", "BOOSTER", "MOD", "FX", "DELAY", "REVERB",
+        "EQ", "TAP TEMPO", "MASTER", "WAH", "GAIN"
+    };
+    return (act < sizeof(NAMES) / sizeof(NAMES[0])) ? NAMES[act] : "?";
+}
+
+static const ble_midi_rule_t DEFAULT_RULES[] = {
+    { BLE_MSG_PC, 0,  BLE_ACT_CH_PANEL   },
+    { BLE_MSG_PC, 1,  BLE_ACT_CH_A1      },
+    { BLE_MSG_PC, 2,  BLE_ACT_CH_A2      },
+    { BLE_MSG_PC, 3,  BLE_ACT_CH_A3      },
+    { BLE_MSG_PC, 4,  BLE_ACT_CH_A4      },
+    { BLE_MSG_PC, 5,  BLE_ACT_CH_B1      },
+    { BLE_MSG_PC, 6,  BLE_ACT_CH_B2      },
+    { BLE_MSG_PC, 7,  BLE_ACT_CH_B3      },
+    { BLE_MSG_PC, 8,  BLE_ACT_CH_B4      },
+    { BLE_MSG_CC, 16, BLE_ACT_BOOSTER_SW },
+    { BLE_MSG_CC, 17, BLE_ACT_MOD_SW     },
+    { BLE_MSG_CC, 18, BLE_ACT_FX_SW      },
+    { BLE_MSG_CC, 19, BLE_ACT_DELAY_SW   },
+    { BLE_MSG_CC, 20, BLE_ACT_REVERB_SW  },
+    { BLE_MSG_CC, 21, BLE_ACT_EQ_SW      },
+    { BLE_MSG_CC, 22, BLE_ACT_TAP_TEMPO  },
+    { BLE_MSG_CC, 7,  BLE_ACT_MASTER_VOL },
+    { BLE_MSG_CC, 11, BLE_ACT_WAH_EXPR   },
+};
+
+static ble_midi_rule_t s_rules[BLE_MIDI_MAX_RULES];
+static size_t s_rule_count = 0;
+static bool s_solo_on = false;
+
+static void load_default_rules(void)
+{
+    s_rule_count = sizeof(DEFAULT_RULES) / sizeof(DEFAULT_RULES[0]);
+    memcpy(s_rules, DEFAULT_RULES, sizeof(DEFAULT_RULES));
+}
+
+static void execute_action(uint8_t action, uint8_t val, const char *peer, const char *src_desc)
+{
+    uint8_t on = (val >= 64) ? 1 : 0;
+    if (action >= BLE_ACT_CH_PANEL && action <= BLE_ACT_CH_B4) {
+        uint8_t ch = (uint8_t)(action - BLE_ACT_CH_PANEL);
+        katana_proto_emit_log(KATANA_LOG_BLE_RX, "%s %s -> CH %s", peer, src_desc, ch_label(ch));
+        send_katana_channel(ch);
+        return;
+    }
+    switch (action) {
+        case BLE_ACT_CH_NEXT: {
+            uint8_t next = (uint8_t)((s_current_channel + 1) % 9);
+            katana_proto_emit_log(KATANA_LOG_BLE_RX, "%s %s -> CH NEXT (%s)", peer, src_desc, ch_label(next));
+            send_katana_channel(next);
+            break;
+        }
+        case BLE_ACT_CH_PREV: {
+            uint8_t prev = (uint8_t)((s_current_channel + 8) % 9);
+            katana_proto_emit_log(KATANA_LOG_BLE_RX, "%s %s -> CH PREV (%s)", peer, src_desc, ch_label(prev));
+            send_katana_channel(prev);
+            break;
+        }
+        case BLE_ACT_SOLO_BOOST:
+            s_solo_on = (val == 0 || val == 127) ? (val >= 64) : !s_solo_on;
+            katana_proto_emit_log(KATANA_LOG_BLE_RX, "%s %s -> SOLO %s", peer, src_desc, s_solo_on ? "ON" : "OFF");
+            send_katana_u8(0x6000002B, s_solo_on ? 1 : 0);
+            break;
+        case BLE_ACT_BOOSTER_SW:
+            katana_proto_emit_log(KATANA_LOG_BLE_RX, "%s %s -> BOOSTER %s", peer, src_desc, on ? "ON" : "OFF");
+            send_katana_u8(0x60000010, on);
+            break;
+        case BLE_ACT_MOD_SW:
+            katana_proto_emit_log(KATANA_LOG_BLE_RX, "%s %s -> MOD %s", peer, src_desc, on ? "ON" : "OFF");
+            send_katana_u8(0x60000100, on);
+            break;
+        case BLE_ACT_FX_SW:
+            katana_proto_emit_log(KATANA_LOG_BLE_RX, "%s %s -> FX %s", peer, src_desc, on ? "ON" : "OFF");
+            send_katana_u8(0x60000300, on);
+            break;
+        case BLE_ACT_DELAY_SW:
+            katana_proto_emit_log(KATANA_LOG_BLE_RX, "%s %s -> DELAY %s", peer, src_desc, on ? "ON" : "OFF");
+            send_katana_u8(0x60000520, on);
+            break;
+        case BLE_ACT_REVERB_SW:
+            katana_proto_emit_log(KATANA_LOG_BLE_RX, "%s %s -> REVERB %s", peer, src_desc, on ? "ON" : "OFF");
+            send_katana_u8(0x60000540, on);
+            break;
+        case BLE_ACT_EQ_SW:
+            katana_proto_emit_log(KATANA_LOG_BLE_RX, "%s %s -> EQ %s", peer, src_desc, on ? "ON" : "OFF");
+            send_katana_u8(0x60000040, on);
+            break;
+        case BLE_ACT_TAP_TEMPO:
+            katana_proto_emit_log(KATANA_LOG_BLE_RX, "%s %s -> TAP TEMPO", peer, src_desc);
+            if (on) send_katana_u8(0x7F010106, 1);
+            break;
+        case BLE_ACT_MASTER_VOL: {
+            uint8_t lvl = (uint8_t)((val * 100) / 127);
+            katana_proto_emit_log(KATANA_LOG_BLE_RX, "%s %s -> MASTER %u", peer, src_desc, lvl);
+            send_katana_u8(0x60000561, lvl);
+            break;
+        }
+        case BLE_ACT_WAH_EXPR: {
+            uint8_t wah = (uint8_t)((val * 100) / 127);
+            katana_proto_emit_log(KATANA_LOG_BLE_RX, "%s %s -> WAH %u", peer, src_desc, wah);
+            send_katana_u8(0x60000553, wah);
+            break;
+        }
+        case BLE_ACT_GAIN_EXPR: {
+            uint8_t gain = (uint8_t)((val * 120) / 127);
+            katana_proto_emit_log(KATANA_LOG_BLE_RX, "%s %s -> GAIN %u", peer, src_desc, gain);
+            send_katana_u8(0x60000022, gain);
+            break;
+        }
+        default:
+            break;
+    }
 }
 
 static int64_t s_last_nonzero_pc_us = 0;
@@ -106,10 +232,8 @@ static void handle_midi_msg(uint8_t status, uint8_t d1, uint8_t d2)
     const char *peer = s_peer_name[0] ? s_peer_name : "BLE";
 
     if (type == 0xC0) {
-        // Program Change (0..8 -> PANEL, A1..A4, B1..B4)
         int64_t now = esp_timer_get_time();
-        // Sonicake Pocket Control sends up to 16 slots per stomp; unused slots default to PC 0.
-        // Ignore trailing PC 0 burst within 1.2s of a non-zero PC, and deduplicate rapid repeat PCs.
+        // Filter trailing PC 0 burst from Sonicake Pocket Control's unused 16-slot defaults
         if (d1 == 0 && (now - s_last_nonzero_pc_us) < 1200000LL) {
             return;
         }
@@ -118,68 +242,46 @@ static void handle_midi_msg(uint8_t status, uint8_t d1, uint8_t d2)
         }
         s_last_pc_val = d1;
         s_last_pc_us = now;
-        if (d1 != 0) {
-            s_last_nonzero_pc_us = now;
+        if (d1 != 0) s_last_nonzero_pc_us = now;
+
+        // Broadcast raw BLE event for Studio MIDI Learn
+        uint8_t ev[4] = {WS_OP_BLE_EVENT, status, d1, 127};
+        katana_proto_broadcast_raw(ev, sizeof(ev));
+
+        char desc[24];
+        snprintf(desc, sizeof(desc), "PC ch%u #%u", ch, d1);
+        bool matched = false;
+        for (size_t i = 0; i < s_rule_count; i++) {
+            if (s_rules[i].msg_type == BLE_MSG_PC && s_rules[i].number == d1) {
+                execute_action(s_rules[i].action, 127, peer, desc);
+                matched = true;
+            }
         }
-        katana_proto_emit_log(KATANA_LOG_BLE_RX, "%s PC ch%u #%u -> CH %s",
-                              peer, ch, d1, d1 <= 8 ? ch_label(d1) : "unmapped");
-        send_katana_channel(d1);
+        if (!matched) {
+            katana_proto_emit_log(KATANA_LOG_BLE_RX, "%s %s (unmapped)", peer, desc);
+        }
         return;
     }
 
     if (type == 0xB0) {
-        // Control Change
-        uint8_t on = (d2 >= 64) ? 1 : 0;
-        switch (d1) {
-            case 16:
-                katana_proto_emit_log(KATANA_LOG_BLE_RX, "%s CC ch%u #16=%u -> BOOSTER %s", peer, ch, d2, on ? "ON" : "OFF");
-                send_katana_u8(0x60000010, on);
-                break;
-            case 17:
-                katana_proto_emit_log(KATANA_LOG_BLE_RX, "%s CC ch%u #17=%u -> MOD %s", peer, ch, d2, on ? "ON" : "OFF");
-                send_katana_u8(0x60000100, on);
-                break;
-            case 18:
-                katana_proto_emit_log(KATANA_LOG_BLE_RX, "%s CC ch%u #18=%u -> FX %s", peer, ch, d2, on ? "ON" : "OFF");
-                send_katana_u8(0x60000300, on);
-                break;
-            case 19:
-                katana_proto_emit_log(KATANA_LOG_BLE_RX, "%s CC ch%u #19=%u -> DELAY %s", peer, ch, d2, on ? "ON" : "OFF");
-                send_katana_u8(0x60000520, on);
-                break;
-            case 20:
-                katana_proto_emit_log(KATANA_LOG_BLE_RX, "%s CC ch%u #20=%u -> REVERB %s", peer, ch, d2, on ? "ON" : "OFF");
-                send_katana_u8(0x60000540, on);
-                break;
-            case 21:
-                katana_proto_emit_log(KATANA_LOG_BLE_RX, "%s CC ch%u #21=%u -> EQ %s", peer, ch, d2, on ? "ON" : "OFF");
-                send_katana_u8(0x60000040, on);
-                break;
-            case 22:
-                katana_proto_emit_log(KATANA_LOG_BLE_RX, "%s CC ch%u #22=%u -> TAP TEMPO", peer, ch, d2);
-                if (on) send_katana_u8(0x7F010106, 1);
-                break;
-            case 7: {
-                uint8_t lvl = (uint8_t)((d2 * 100) / 127);
-                katana_proto_emit_log(KATANA_LOG_BLE_RX, "%s CC ch%u #7=%u -> MASTER %u", peer, ch, d2, lvl);
-                send_katana_u8(0x60000561, lvl);
-                break;
+        uint8_t ev[4] = {WS_OP_BLE_EVENT, status, d1, d2};
+        katana_proto_broadcast_raw(ev, sizeof(ev));
+
+        char desc[28];
+        snprintf(desc, sizeof(desc), "CC ch%u #%u=%u", ch, d1, d2);
+        bool matched = false;
+        for (size_t i = 0; i < s_rule_count; i++) {
+            if (s_rules[i].msg_type == BLE_MSG_CC && s_rules[i].number == d1) {
+                execute_action(s_rules[i].action, d2, peer, desc);
+                matched = true;
             }
-            case 11: {
-                uint8_t wah = (uint8_t)((d2 * 100) / 127);
-                katana_proto_emit_log(KATANA_LOG_BLE_RX, "%s CC ch%u #11=%u -> WAH %u", peer, ch, d2, wah);
-                send_katana_u8(0x60000553, wah);
-                break;
-            }
-            default:
-                katana_proto_emit_log(KATANA_LOG_BLE_RX, "%s CC ch%u #%u=%u (unmapped)", peer, ch, d1, d2);
-                ESP_LOGD(TAG, "BLE-MIDI unmapped CC %u = %u", d1, d2);
-                break;
+        }
+        if (!matched) {
+            katana_proto_emit_log(KATANA_LOG_BLE_RX, "%s %s (unmapped)", peer, desc);
         }
         return;
     }
 
-    // Log Note On/Off, Pressure, Pitch Bend, etc. so users can inspect any controller button
     katana_proto_emit_log(KATANA_LOG_BLE_RX, "%s MIDI 0x%02X ch%u d1=%u d2=%u", peer, type, ch, d1, d2);
 }
 
@@ -722,16 +824,24 @@ esp_err_t ble_midi_init(ble_midi_state_cb_t state_cb)
 {
     s_state_cb = state_cb;
 
-    // Load saved BLE target profile from NVS
+    // Load saved BLE target profile & custom MIDI map from NVS
+    load_default_rules();
     nvs_handle_t nvs;
     if (nvs_open("ble_cfg", NVS_READONLY, &nvs) == ESP_OK) {
         uint8_t saved = BLE_TARGET_ANY;
         if (nvs_get_u8(nvs, "target", &saved) == ESP_OK && saved <= BLE_TARGET_MVAVE_CHOCOLATE) {
             s_ble_target = saved;
         }
+        size_t blob_len = sizeof(s_rules);
+        if (nvs_get_blob(nvs, "map", s_rules, &blob_len) == ESP_OK &&
+            blob_len > 0 && (blob_len % sizeof(ble_midi_rule_t)) == 0) {
+            s_rule_count = blob_len / sizeof(ble_midi_rule_t);
+            if (s_rule_count > BLE_MIDI_MAX_RULES) s_rule_count = BLE_MIDI_MAX_RULES;
+        }
         nvs_close(nvs);
     }
-    ESP_LOGI(TAG, "BLE-MIDI target profile: %s (%u)", target_label(s_ble_target), s_ble_target);
+    ESP_LOGI(TAG, "BLE-MIDI target: %s (%u), %u mapping rules",
+             target_label(s_ble_target), s_ble_target, (unsigned)s_rule_count);
 
     const esp_timer_create_args_t targs = {
         .callback = scan_backoff_cb,
@@ -822,4 +932,57 @@ void ble_midi_set_target(uint8_t target)
         if (s_state_cb) s_state_cb(BLE_STATE_SCANNING, "");
         start_scan();
     }
+}
+
+void ble_midi_notify_channel(uint8_t ch_id)
+{
+    if (ch_id <= 8) {
+        s_current_channel = ch_id;
+    }
+}
+
+size_t ble_midi_build_map_frame(uint8_t *out_buf, size_t max_len)
+{
+    size_t needed = 2 + s_rule_count * sizeof(ble_midi_rule_t);
+    if (!out_buf || max_len < needed) return 0;
+    out_buf[0] = WS_OP_BLE_MAP;
+    out_buf[1] = (uint8_t)s_rule_count;
+    if (s_rule_count > 0) {
+        memcpy(&out_buf[2], s_rules, s_rule_count * sizeof(ble_midi_rule_t));
+    }
+    return needed;
+}
+
+void ble_midi_set_map(const ble_midi_rule_t *rules, size_t count)
+{
+    if (count > BLE_MIDI_MAX_RULES) count = BLE_MIDI_MAX_RULES;
+    s_rule_count = count;
+    if (count > 0 && rules) {
+        memcpy(s_rules, rules, count * sizeof(ble_midi_rule_t));
+    }
+    nvs_handle_t nvs;
+    if (nvs_open("ble_cfg", NVS_READWRITE, &nvs) == ESP_OK) {
+        if (count > 0) {
+            nvs_set_blob(nvs, "map", s_rules, count * sizeof(ble_midi_rule_t));
+        } else {
+            nvs_erase_key(nvs, "map");
+        }
+        nvs_commit(nvs);
+        nvs_close(nvs);
+    }
+    ESP_LOGI(TAG, "Saved %u custom BLE-MIDI mapping rules to NVS", (unsigned)count);
+    katana_proto_emit_log(KATANA_LOG_SYS, "Saved %u BLE-MIDI rules", (unsigned)count);
+}
+
+void ble_midi_reset_map(void)
+{
+    load_default_rules();
+    nvs_handle_t nvs;
+    if (nvs_open("ble_cfg", NVS_READWRITE, &nvs) == ESP_OK) {
+        nvs_erase_key(nvs, "map");
+        nvs_commit(nvs);
+        nvs_close(nvs);
+    }
+    ESP_LOGI(TAG, "Reset BLE-MIDI mapping to factory defaults (%u rules)", (unsigned)s_rule_count);
+    katana_proto_emit_log(KATANA_LOG_SYS, "Reset BLE-MIDI map to defaults");
 }
