@@ -3,6 +3,7 @@
 #include "esp_netif.h"
 #include "nvs_flash.h"
 
+#include "ble_midi.h"
 #include "footswitch.h"
 #include "katana_proto.h"
 #include "status_led.h"
@@ -37,6 +38,7 @@ void app_main(void)
         udp_disc_start();
     }
     footswitch_init();
+    ble_midi_init();
 
     ESP_LOGI(TAG, "Kaze-Katana Bridge ready (Wi-Fi mode: %s)",
              mode == WIFI_PROV_MODE_STA ? "STA + Self-Hosted Studio" : "AP Setup");

@@ -5,6 +5,7 @@ All notable changes to **Kaze-Katana (風 · 刀)** are documented in this file.
 ## [Unreleased]
 
 ### Firmware (`ESP32-S3`)
+- **Bluetooth MIDI Central (`ble_midi.c`, NimBLE):** Auto-scans and connects to **M-VAVE Chocolate / Chocolate 2**, **Sonicake Pocket Control**, and any standard BLE-MIDI controller (`03B80E5A-EDE8-4B33-A751-6CE34EC4C700`), mapping `PC 0–8` to Katana channels, `CC 16–22` to Booster/MOD/FX/Delay/Reverb/EQ/Tap Tempo, `CC 7` to Master/Foot Volume, `CC 11` to Wah/Expression, and passing raw SysEx through.
 - **Onboard RGB Status LED (`status_led.c`, GPIO 48):** Visual device state cues — Amber blink (connecting Wi-Fi), Solid Blue (AP setup mode), Green slow blink (Wi-Fi online, awaiting Katana USB), Solid Green (Wi-Fi + Katana ready), Cyan flash (live SysEx activity), Purple fast blink (Wi-Fi OTA updating), Red blink (BOOT 3s reset / error).
 
 ### Hardware / CAD (`cad/`)

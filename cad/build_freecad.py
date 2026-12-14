@@ -256,20 +256,22 @@ def build_lid():
     tp_pcb_clamp_z = FLOOR + TP_STANDOFF + 1.15
     lid = lid.fuse(box(3.0, 1.6, BASE_H - tp_pcb_clamp_z + 0.1, 46.5, TP_Y0 + 15.6, tp_pcb_clamp_z))
 
-    # Underside plunger nubs for BOOT & RST flexure push-buttons
-    lid = lid.fuse(cyl(2.4, BTN_PLUNGER_H + 0.1, BTN1_X, BTN1_Y, BASE_H - BTN_PLUNGER_H))
-    lid = lid.fuse(cyl(2.4, BTN_PLUNGER_H + 0.1, BTN2_X, BTN2_Y, BASE_H - BTN_PLUNGER_H))
+    # Underside plunger pads for BOOT & RST flexure push-buttons (Ø 4.0 mm for forgiving alignment)
+    lid = lid.fuse(cyl(4.0, BTN_PLUNGER_H + 0.1, BTN1_X, BTN1_Y, BASE_H - BTN_PLUNGER_H))
+    lid = lid.fuse(cyl(4.0, BTN_PLUNGER_H + 0.1, BTN2_X, BTN2_Y, BASE_H - BTN_PLUNGER_H))
 
     # Screw clearance + M2.5 Allen SHCS flat counterbore holes
     for bx, by in BOSS_COORDS:
         lid = lid.cut(cyl(BOSS_CLR, LID_T + LIP_H + 2.0, bx, by, BASE_H - LIP_H - 1.0))
         lid = lid.cut(cyl(BOSS_CBORE, BOSS_CB_D + 0.2, bx, by, BASE_H + LID_T - BOSS_CB_D))
 
-    # Compliant U-shaped cantilever flexure slots around BOOT & RST buttons (0.6 mm kerf)
+    # Soft compliant U-shaped cantilever flexure buttons (12.5 mm arm, 1.0 mm thinned hinge, 0.8 mm kerf)
     for by in (BTN1_Y, BTN2_Y):
-        lid = lid.cut(box(8.2, 0.6, LID_T + 1.0, BTN1_X - 6.0, by - 2.1, BASE_H - 0.5))
-        lid = lid.cut(box(8.2, 0.6, LID_T + 1.0, BTN1_X - 6.0, by + 1.5, BASE_H - 0.5))
-        lid = lid.cut(box(0.6, 4.2, LID_T + 1.0, BTN1_X + 1.6, by - 2.1, BASE_H - 0.5))
+        lid = lid.cut(box(13.2, 0.8, LID_T + 1.0, BTN1_X - 10.5, by - 2.4, BASE_H - 0.5))
+        lid = lid.cut(box(13.2, 0.8, LID_T + 1.0, BTN1_X - 10.5, by + 1.6, BASE_H - 0.5))
+        lid = lid.cut(box(0.8, 4.8, LID_T + 1.0, BTN1_X + 1.9, by - 2.4, BASE_H - 0.5))
+        # Underside living-hinge thickness relief (thins flexing root from 2.0 mm to 1.0 mm)
+        lid = lid.cut(box(9.0, 3.4, 1.1, BTN1_X - 11.2, by - 1.7, BASE_H - 0.1))
 
     # TP4056 LED1 & LED2 sight holes (Ø 2.2 mm + 45° top chamfer)
     for lx in (TP_LED1_X, TP_LED2_X):

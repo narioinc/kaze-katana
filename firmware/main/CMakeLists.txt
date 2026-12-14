@@ -8,6 +8,7 @@ idf_component_register(
         "udp_disc.c"
         "footswitch.c"
         "status_led.c"
+        "ble_midi.c"
     INCLUDE_DIRS
         "."
     EMBED_FILES
@@ -21,6 +22,7 @@ idf_component_register(
         esp_driver_gpio
         esp_timer
         app_update
+        bt
         usb
         mdns
         led_strip

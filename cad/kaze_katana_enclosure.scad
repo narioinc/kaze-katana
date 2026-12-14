@@ -332,11 +332,11 @@ module enclosure_lid() {
             translate([46.5, TP_Y0 + 15.6, -(BASE_H - (FLOOR + TP_STANDOFF + 1.15))])
                 cube([3.0, 1.6, BASE_H - (FLOOR + TP_STANDOFF + 1.15) + 0.1]);
 
-            // Underside plunger nubs for print-in-place BOOT & RST flexure buttons
+            // Underside plunger pads for print-in-place BOOT & RST flexure buttons (Ø 4.0 mm for forgiving alignment)
             translate([BTN1_X, BTN1_Y, -BTN_PLUNGER_H])
-                cylinder(d = 2.4, h = BTN_PLUNGER_H + 0.1);
+                cylinder(d = 4.0, h = BTN_PLUNGER_H + 0.1);
             translate([BTN2_X, BTN2_Y, -BTN_PLUNGER_H])
-                cylinder(d = 2.4, h = BTN_PLUNGER_H + 0.1);
+                cylinder(d = 4.0, h = BTN_PLUNGER_H + 0.1);
         }
 
         // 4x M2.5 Allen SHCS clearance + flat counterbore holes
@@ -347,17 +347,19 @@ module enclosure_lid() {
                 cylinder(d = BOSS_CBORE, h = BOSS_CB_D + 0.2);
         }
 
-        // Compliant U-shaped cantilever flexure slots around BOOT & RST buttons (0.6 mm kerf)
-        // Hinge attaches on the left (-X) side; free tip presses directly over switch plunger
+        // Soft compliant U-shaped cantilever flexure buttons (12.5 mm arm, 1.0 mm thinned hinge, 0.8 mm kerf)
         for (by = [BTN1_Y, BTN2_Y]) {
-            // Top & bottom horizontal slots (7.5 mm long)
-            translate([BTN1_X - 6.0, by - 2.1, -0.5])
-                cube([8.2, 0.6, LID_T + 1.0]);
-            translate([BTN1_X - 6.0, by + 1.5, -0.5])
-                cube([8.2, 0.6, LID_T + 1.0]);
+            // Top & bottom horizontal slots (12.5 mm long -> ~35x softer than old 7.5 mm x 2.0 mm beam)
+            translate([BTN1_X - 10.5, by - 2.4, -0.5])
+                cube([13.2, 0.8, LID_T + 1.0]);
+            translate([BTN1_X - 10.5, by + 1.6, -0.5])
+                cube([13.2, 0.8, LID_T + 1.0]);
             // Right vertical slot connecting them
-            translate([BTN1_X + 1.6, by - 2.1, -0.5])
-                cube([0.6, 4.2, LID_T + 1.0]);
+            translate([BTN1_X + 1.9, by - 2.4, -0.5])
+                cube([0.8, 4.8, LID_T + 1.0]);
+            // Underside living-hinge thickness relief (thins flexing root from 2.0 mm down to 1.0 mm)
+            translate([BTN1_X - 11.2, by - 1.7, -0.1])
+                cube([9.0, 3.4, 1.1]);
         }
 
         // TP4056 LED1 & LED2 sight holes (Ø 2.2 mm + 45° top chamfer)
@@ -374,13 +376,13 @@ module enclosure_lid() {
         translate([RGB_LED_X, RGB_LED_Y, LID_T - 0.8])
             cylinder(d1 = 3.8, d2 = 5.4, h = 0.9);
 
-        // Button legends next to flexure tabs
-        translate([BTN1_X - 9.8, BTN1_Y, LID_T - 0.35])
+        // Button legends next to flexure tabs (shifted left of 12.5 mm arm)
+        translate([BTN1_X - 13.6, BTN1_Y, LID_T - 0.35])
             linear_extrude(height = 0.5)
-                text("BOOT", size = 2.1, halign = "center", valign = "center", font = "Liberation Sans:style=Bold");
-        translate([BTN2_X - 9.8, BTN2_Y, LID_T - 0.35])
+                text("BOOT", size = 1.9, halign = "center", valign = "center", font = "Liberation Sans:style=Bold");
+        translate([BTN2_X - 13.6, BTN2_Y, LID_T - 0.35])
             linear_extrude(height = 0.5)
-                text("RST", size = 2.1, halign = "center", valign = "center", font = "Liberation Sans:style=Bold");
+                text("RST", size = 1.9, halign = "center", valign = "center", font = "Liberation Sans:style=Bold");
 
         // Subtle engraved top wordmark (0.4 mm deep — crisp, support-free)
         translate([OUTER_W / 2, OUTER_L * 0.68, LID_T - 0.4])
