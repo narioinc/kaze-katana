@@ -37,8 +37,11 @@ static esp_timer_handle_t s_scan_backoff_timer = NULL;
 #define BLE_SCAN_BURST_MS    5000
 #define BLE_SCAN_PAUSE_US    (15LL * 1000000LL)
 static uint16_t s_conn_handle = BLE_HS_CONN_HANDLE_NONE;
+static uint16_t s_svc_start_handle = 0;
 static uint16_t s_svc_end_handle = 0;
 static uint16_t s_midi_val_handle = 0;
+static uint16_t s_cccd_handle = 0;
+static bool s_cccd_subscribed = false;
 static char s_peer_name[32] = {0};
 static ble_midi_state_cb_t s_state_cb = NULL;
 
@@ -239,17 +242,58 @@ static void parse_ble_midi_packet(const uint8_t *data, size_t len)
 // NimBLE GATT Discovery & GAP Central Callbacks
 // ============================================================================
 
+static int on_cccd_write(uint16_t conn_handle, const struct ble_gatt_error *error,
+                         struct ble_gatt_attr *attr, void *arg)
+{
+    if (error->status == 0) {
+        s_cccd_subscribed = true;
+        ESP_LOGI(TAG, "Subscribed to BLE-MIDI notifications (cccd=0x%04X)", s_cccd_handle);
+        katana_proto_emit_log(KATANA_LOG_SYS, "BLE-MIDI subscribed (cccd=0x%04X)", s_cccd_handle);
+    } else if (error->status == (BLE_HS_ERR_ATT_BASE + BLE_ATT_ERR_INSUFFICIENT_AUTHEN) ||
+               error->status == (BLE_HS_ERR_ATT_BASE + BLE_ATT_ERR_INSUFFICIENT_ENC)) {
+        ESP_LOGW(TAG, "CCCD write requires encryption (status=%d) -> initiating BLE pairing", error->status);
+        katana_proto_emit_log(KATANA_LOG_SYS, "BLE pairing required -> encrypting link");
+        ble_gap_security_initiate(conn_handle);
+    } else {
+        ESP_LOGW(TAG, "CCCD write failed: status=%d (handle=0x%04X)", error->status, s_cccd_handle);
+        katana_proto_emit_log(KATANA_LOG_SYS, "BLE CCCD write err=%d", error->status);
+    }
+    return 0;
+}
+
+static void write_cccd_enable(uint16_t conn_handle)
+{
+    if (s_cccd_handle == 0) {
+        if (s_midi_val_handle != 0) {
+            s_cccd_handle = s_midi_val_handle + 1;
+            ESP_LOGW(TAG, "CCCD 0x2902 not found, trying fallback handle 0x%04X", s_cccd_handle);
+        } else {
+            return;
+        }
+    }
+    uint8_t val[2] = {0x01, 0x00}; // Enable GATT Notifications
+    int rc = ble_gattc_write_flat(conn_handle, s_cccd_handle, val, sizeof(val), on_cccd_write, NULL);
+    if (rc != 0) {
+        ESP_LOGW(TAG, "ble_gattc_write_flat(cccd=0x%04X) rc=%d", s_cccd_handle, rc);
+        katana_proto_emit_log(KATANA_LOG_SYS, "BLE CCCD write rc=%d", rc);
+    }
+}
+
 static int on_dsc_disc(uint16_t conn_handle, const struct ble_gatt_error *error,
                        uint16_t chr_val_handle, const struct ble_gatt_dsc *dsc, void *arg)
 {
     if (error->status == 0 && dsc) {
         if (ble_uuid_cmp(&dsc->uuid.u, BLE_UUID16_DECLARE(0x2902)) == 0) {
-            uint8_t val[2] = {0x01, 0x00}; // Enable GATT Notifications
-            int rc = ble_gattc_write_flat(conn_handle, dsc->handle, val, sizeof(val), NULL, NULL);
-            if (rc == 0) {
-                ESP_LOGI(TAG, "Subscribed to BLE-MIDI notifications (cccd=0x%04X)", dsc->handle);
-            }
+            s_cccd_handle = dsc->handle;
+            ESP_LOGI(TAG, "Found BLE-MIDI CCCD (handle=0x%04X)", s_cccd_handle);
         }
+        return 0;
+    }
+
+    if (error->status == BLE_HS_EDONE) {
+        write_cccd_enable(conn_handle);
+    } else {
+        ESP_LOGW(TAG, "Descriptor discovery error: status=%d", error->status);
     }
     return 0;
 }
@@ -261,8 +305,24 @@ static int on_chr_disc(uint16_t conn_handle, const struct ble_gatt_error *error,
         if (ble_uuid_cmp(&chr->uuid.u, &BLE_MIDI_CHR_UUID.u) == 0) {
             s_midi_val_handle = chr->val_handle;
             ESP_LOGI(TAG, "Found BLE-MIDI char (val_handle=0x%04X)", s_midi_val_handle);
-            ble_gattc_disc_all_dscs(conn_handle, chr->val_handle, s_svc_end_handle, on_dsc_disc, NULL);
         }
+        return 0;
+    }
+
+    if (error->status == BLE_HS_EDONE) {
+        if (s_midi_val_handle != 0) {
+            int rc = ble_gattc_disc_all_dscs(conn_handle, s_midi_val_handle, s_svc_end_handle,
+                                             on_dsc_disc, NULL);
+            if (rc != 0) {
+                ESP_LOGW(TAG, "ble_gattc_disc_all_dscs failed: rc=%d", rc);
+                write_cccd_enable(conn_handle);
+            }
+        } else {
+            ESP_LOGW(TAG, "BLE-MIDI characteristic not found");
+            katana_proto_emit_log(KATANA_LOG_SYS, "BLE-MIDI char not found");
+        }
+    } else {
+        ESP_LOGW(TAG, "Characteristic discovery error: status=%d", error->status);
     }
     return 0;
 }
@@ -271,10 +331,25 @@ static int on_svc_disc(uint16_t conn_handle, const struct ble_gatt_error *error,
                        const struct ble_gatt_svc *svc, void *arg)
 {
     if (error->status == 0 && svc) {
+        s_svc_start_handle = svc->start_handle;
         s_svc_end_handle = svc->end_handle;
-        ESP_LOGI(TAG, "Found BLE-MIDI service (0x%04X..0x%04X)", svc->start_handle, svc->end_handle);
-        ble_gattc_disc_chrs_by_uuid(conn_handle, svc->start_handle, svc->end_handle,
-                                    &BLE_MIDI_CHR_UUID.u, on_chr_disc, NULL);
+        ESP_LOGI(TAG, "Found BLE-MIDI service (0x%04X..0x%04X)", s_svc_start_handle, s_svc_end_handle);
+        return 0;
+    }
+
+    if (error->status == BLE_HS_EDONE) {
+        if (s_svc_start_handle != 0) {
+            int rc = ble_gattc_disc_chrs_by_uuid(conn_handle, s_svc_start_handle, s_svc_end_handle,
+                                                 &BLE_MIDI_CHR_UUID.u, on_chr_disc, NULL);
+            if (rc != 0) {
+                ESP_LOGW(TAG, "ble_gattc_disc_chrs_by_uuid failed: rc=%d", rc);
+            }
+        } else {
+            ESP_LOGW(TAG, "BLE-MIDI service not found on peer");
+            katana_proto_emit_log(KATANA_LOG_SYS, "BLE-MIDI service not found");
+        }
+    } else {
+        ESP_LOGW(TAG, "Service discovery error: status=%d", error->status);
     }
     return 0;
 }
@@ -287,6 +362,18 @@ static bool adv_has_ble_midi_svc(const struct ble_hs_adv_fields *fields)
         }
     }
     return false;
+}
+
+static int on_mtu_exchange(uint16_t conn_handle, const struct ble_gatt_error *error,
+                           uint16_t mtu, void *arg)
+{
+    ESP_LOGI(TAG, "BLE MTU exchange done (status=%d, mtu=%u) -> discovering BLE-MIDI service",
+             error->status, mtu);
+    int rc = ble_gattc_disc_svc_by_uuid(conn_handle, &BLE_MIDI_SVC_UUID.u, on_svc_disc, NULL);
+    if (rc != 0) {
+        ESP_LOGW(TAG, "ble_gattc_disc_svc_by_uuid failed: rc=%d", rc);
+    }
+    return 0;
 }
 
 static int gap_event_cb(struct ble_gap_event *event, void *arg)
@@ -321,14 +408,28 @@ static int gap_event_cb(struct ble_gap_event *event, void *arg)
             if (event->connect.status == 0) {
                 s_conn_handle = event->connect.conn_handle;
                 s_connected = true;
+                s_svc_start_handle = 0;
+                s_svc_end_handle = 0;
+                s_midi_val_handle = 0;
+                s_cccd_handle = 0;
+                s_cccd_subscribed = false;
                 s_in_sysex = false;
                 s_sysex_len = 0;
                 ESP_LOGI(TAG, "BLE-MIDI pedal '%s' connected (handle=%u)", s_peer_name, s_conn_handle);
                 if (s_state_cb) s_state_cb(BLE_STATE_CONNECTED, s_peer_name);
-                ble_gattc_disc_svc_by_uuid(s_conn_handle, &BLE_MIDI_SVC_UUID.u, on_svc_disc, NULL);
+                if (ble_gattc_exchange_mtu(s_conn_handle, on_mtu_exchange, NULL) != 0) {
+                    ble_gattc_disc_svc_by_uuid(s_conn_handle, &BLE_MIDI_SVC_UUID.u, on_svc_disc, NULL);
+                }
             } else {
                 ESP_LOGW(TAG, "BLE-MIDI connect failed (status=%d)", event->connect.status);
                 if (s_auto_scan) start_scan();
+            }
+            return 0;
+
+        case BLE_GAP_EVENT_ENC_CHANGE:
+            ESP_LOGI(TAG, "BLE encryption changed: status=%d", event->enc_change.status);
+            if (event->enc_change.status == 0 && !s_cccd_subscribed && s_cccd_handle != 0) {
+                write_cccd_enable(event->enc_change.conn_handle);
             }
             return 0;
 
@@ -337,7 +438,11 @@ static int gap_event_cb(struct ble_gap_event *event, void *arg)
                      event->disconnect.reason, s_auto_scan ? 1 : 0);
             s_connected = false;
             s_conn_handle = BLE_HS_CONN_HANDLE_NONE;
+            s_svc_start_handle = 0;
+            s_svc_end_handle = 0;
             s_midi_val_handle = 0;
+            s_cccd_handle = 0;
+            s_cccd_subscribed = false;
             s_in_sysex = false;
             s_sysex_len = 0;
             if (s_auto_scan) {
@@ -422,6 +527,11 @@ esp_err_t ble_midi_init(ble_midi_state_cb_t state_cb)
         return err;
     }
     ble_hs_cfg.sync_cb = on_sync;
+    ble_hs_cfg.sm_io_cap = BLE_SM_IO_CAP_NO_IO;
+    ble_hs_cfg.sm_bonding = 1;
+    ble_hs_cfg.sm_sc = 1;
+    ble_hs_cfg.sm_our_key_dist = BLE_SM_PAIR_KEY_DIST_ENC;
+    ble_hs_cfg.sm_their_key_dist = BLE_SM_PAIR_KEY_DIST_ENC;
     nimble_port_freertos_init(nimble_host_task);
     return ESP_OK;
 }
