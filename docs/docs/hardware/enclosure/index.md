@@ -16,15 +16,31 @@ Kaze-Katana ships with a custom-engineered, support-free slim enclosure in the `
 - **Engraved Top Shell:** Debossed `KAZE-KATANA` branding on the lid.
 - **Fasteners:** Counterbored for **4 × M2.5 DIN 912 Allen Socket Head Cap Screws** (plus 2 × M2 screws for the SPDT switch flange).
 
-## CAD Files in `cad/`
+## CAD Files in `cad/` (Standard 103048 Battery)
 
 | File | Format | Purpose |
 | :--- | :--- | :--- |
-| `cad/kaze_katana_base.stl` | STL | Ready-to-slice bottom shell |
+| `cad/kaze_katana_base.stl` | STL | Ready-to-slice bottom shell (`68.4 × 87.0 × 17.6 mm`) |
 | `cad/kaze_katana_lid.stl` | STL | Ready-to-slice top shell with flexure buttons & engraving |
 | `cad/kaze_katana_base.step` / `lid.step` | STEP | B-Rep CAD for CNC or modifications |
 | `cad/kaze_katana_enclosure.FCStd` | FreeCAD | Full native FreeCAD assembly with external component STEP models |
 | `cad/kaze_katana_enclosure.scad` | OpenSCAD | Parametric source file |
+
+## 5000 mAh Extended-Battery Enclosure (`cad/5000mah/`)
+
+For multi-gig runtime without recharging, a dedicated extended-battery enclosure variant lives in `cad/5000mah/`. It preserves the exact same `17.6 mm` slim height and all hardware features (flared USB-C ports, 3-axis TP4056 cradle, `BOOT`/`RST` flexure buttons, LED sight holes, SPDT switch mount, and M2.5 SHCS bosses) while expanding the battery bay to fit a **`10 × 52 × 58 mm` (5000 mAh) LiPo cell**.
+
+- **Outer Envelope:** `88.4 × 99.0 × 17.6 mm`
+- **Battery Bay:** Fits `52.0 × 58.0 × 10.0 mm` cell with `1.0 mm` side clearance, `1.65 mm` rear boss clearance, and a centered underside lid hold-down pad.
+- **Estimated Runtime:** ~3.3× the standard 1500 mAh `103048` pack.
+
+| File | Format | Purpose |
+| :--- | :--- | :--- |
+| `cad/5000mah/kaze_katana_5000mah_base.stl` | STL | Ready-to-slice bottom shell (`88.4 × 99.0 × 17.6 mm`) |
+| `cad/5000mah/kaze_katana_5000mah_lid.stl` | STL | Ready-to-slice top shell with flexure buttons & engraving |
+| `cad/5000mah/kaze_katana_5000mah_base.step` / `lid.step` | STEP | B-Rep CAD for CNC or modifications |
+| `cad/5000mah/kaze_katana_5000mah_enclosure.FCStd` | FreeCAD | Full native FreeCAD assembly with 5000 mAh cell + component STEP models |
+| `cad/5000mah/kaze_katana_5000mah.scad` | OpenSCAD | Parametric source file |
 
 ## Recommended FDM Print Settings
 
